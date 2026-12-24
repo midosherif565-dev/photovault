@@ -1,0 +1,142 @@
+import SwiftUI
+import VaultCore
+
+/// Changing the passcode runs through the same pad as setting one, in three
+/// steps: the old code, the new one, then the new one again.
+struct ChangePasscodeView: View {
+    enum Step { case current, fresh, confirm }
+
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var step: Step = .current
+    @State private var entry = ""
+    @State private var current = ""
+    @State private var fresh = ""
+    @State private var message: String?
+    @State private var attempts: CGFloat = 0
+
+    private var digits: Int { PasscodeRule.requiredDigits }
+
+    private var title: String {
+        switch step {
+        case .current: return T.currentPasscode
+        case .fresh: return T.newPasscode
+        case .confirm: return T.repeatPasscode
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                LockBackdrop()
+                VStack(spacing: 0) {
+                    Spacer(minLength: Theme.Space.l)
+                    steps
+                    Text(title)
+                        .font(Theme.Text.title)
+                        .foregroundStyle(Theme.ink)
+                        .padding(.top, Theme.Space.m)
+                    Spacer(minLength: Theme.Space.l)
+                    PasscodePad(count: entry.count,
+                                length: digits,
+                                onDigit: append,
+                                onDelete: deleteLast)
+                    Text(message ?? " ")
+                        .font(Theme.Text.footnote)
+                        .foregroundStyle(Theme.danger)
+                        .frame(height: 22)
+                        .padding(.top, Theme.Space.m)
+                    Spacer(minLength: Theme.Space.s)
+                }
+                .padding(.horizontal, Theme.Space.xl)
+                .modifier(ShakeEffect(animatableData: attempts))
+            }
+            .navigationTitle(T.changePasscode)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(T.cancel) { dismiss() }
+                        .font(Theme.Text.label)
+                        .foregroundStyle(Theme.inkSecondary)
+                }
+            }
+        }
+    }
+
+    private var steps: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { index in
+                Capsule()
+                    .fill(index <= stepIndex ? Theme.accent : Theme.hairline)
+                    .frame(width: 22, height: 2.5)
+            }
+        }
+        .animation(Theme.Motion.soft, value: step)
+    }
+
+    private var stepIndex: Int {
+        switch step {
+        case .current: return 0
+        case .fresh: return 1
+        case .confirm: return 2
+        }
+    }
+
+    private func append(_ digit: String) {
+        guard entry.count < digits else { return }
+        entry += digit
+        if entry.count == digits { advance() }
+    }
+
+    private func deleteLast() {
+        guard !entry.isEmpty else { return }
+        entry.removeLast()
+    }
+
+    private func advance() {
+        switch step {
+        case .current:
+            current = entry
+            entry = ""
+            message = nil
+            step = .fresh
+            Theme.Haptics.tap()
+        case .fresh:
+            fresh = entry
+            entry = ""
+            message = nil
+            step = .confirm
+            Theme.Haptics.tap()
+        case .confirm:
+            guard entry == fresh else {
+                reset(to: .fresh)
+                message = T.newMismatch
+                Theme.Haptics.failure()
+                withAnimation(.linear(duration: 0.42)) { attempts += 1 }
+                return
+            }
+            let old = current
+            let updated = fresh
+            Task { @MainActor in
+                do {
+                    try await model.changePasscode(current: old, new: updated)
+                    Theme.Haptics.success()
+                    dismiss()
+                } catch {
+                    reset(to: .current)
+                    message = T.wrongCurrent
+                    Theme.Haptics.failure()
+                    withAnimation(.linear(duration: 0.42)) { attempts += 1 }
+                }
+            }
+        }
+    }
+
+    private func reset(to step: Step) {
+        entry = ""
+        fresh = ""
+        if step == .current { current = "" }
+        self.step = step
+    }
+}

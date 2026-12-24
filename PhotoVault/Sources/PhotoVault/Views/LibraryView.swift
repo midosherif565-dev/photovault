@@ -1,0 +1,230 @@
+import SwiftUI
+import PhotosUI
+import VaultCore
+
+struct LibraryView: View {
+    @ObservedObject var model: AppModel
+    @Binding var showSettings: Bool
+
+    @State private var picks: [PhotosPickerItem] = []
+    @State private var showPicker = false
+    @State private var selecting = false
+    @State private var selection = Set<UUID>()
+    @State private var viewing: VaultItem?
+    @Namespace private var zoom
+
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
+                                       count: 3)
+
+    var body: some View {
+        ScrollView {
+            if !model.isReady {
+                VStack(spacing: Theme.Space.s) {
+                    ProgressView()
+                    Text(T.opening).font(Theme.Text.footnote).foregroundStyle(Theme.inkTertiary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 140)
+            } else if model.items.isEmpty {
+                EmptyState(symbol: "photo.stack",
+                           title: T.emptyTitle,
+                           message: T.emptyBody,
+                           actionTitle: T.emptyAction) {
+                    showPicker = true
+                }
+            } else {
+                LazyVStack(alignment: .leading, spacing: Theme.Space.m, pinnedViews: [.sectionHeaders]) {
+                    ForEach(model.sections) { section in
+                        Section {
+                            grid(for: section)
+                        } header: {
+                            MonthHeader(month: section.id, count: section.items.count)
+                        }
+                    }
+                }
+                .padding(.bottom, 116)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .background(Theme.canvas)
+        .navigationTitle(selecting ? T.selectedCount(selection.count) : T.library)
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(selecting ? T.done : T.select) {
+                    Theme.Haptics.tap()
+                    withAnimation(Theme.Motion.soft) {
+                        selecting.toggle()
+                        if !selecting { selection.removeAll() }
+                    }
+                }
+                .font(Theme.Text.label)
+                .foregroundStyle(selecting ? Theme.accent : Theme.ink)
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                CircleIconButton(symbol: "plus", size: 34, tint: Theme.accent, filled: true) {
+                    showPicker = true
+                }
+                CircleIconButton(symbol: "gearshape", size: 34) {
+                    showSettings = true
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if selecting {
+                SelectionBar(count: selection.count,
+                             canAct: !selection.isEmpty,
+                             onFavorite: favoriteSelection,
+                             onDelete: deleteSelection)
+                    .padding(.bottom, 92)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Theme.Motion.settle, value: selecting)
+        .photosPicker(isPresented: $showPicker,
+                      selection: $picks,
+                      maxSelectionCount: 40,
+                      matching: .any(of: [.images, .videos]))
+        .onChange(of: picks) { _, newValue in
+            guard !newValue.isEmpty else { return }
+            let chosen = newValue
+            picks = []
+            Task { await model.handlePickedItems(chosen) }
+        }
+        .fullScreenCover(item: $viewing) { item in
+            AssetViewerView(model: model, startItem: item, items: model.items)
+                .navigationTransition(.zoom(sourceID: item.id, in: zoom))
+        }
+    }
+
+    // MARK: - Grid
+
+    private func grid(for section: MonthSection) -> some View {
+        LazyVGrid(columns: Self.columns, spacing: Theme.Space.gridGap) {
+            ForEach(section.items) { item in
+                Button {
+                    tapped(item)
+                } label: {
+                    AssetCell(item: item,
+                              loader: model.thumbnails,
+                              selected: selection.contains(item.id),
+                              selecting: selecting)
+                }
+                .buttonStyle(PressableStyle(scale: 0.97))
+                .matchedTransitionSource(id: item.id, in: zoom)
+            }
+        }
+    }
+
+    private func tapped(_ item: VaultItem) {
+        if selecting {
+            Theme.Haptics.tap()
+            if selection.contains(item.id) {
+                selection.remove(item.id)
+            } else {
+                selection.insert(item.id)
+            }
+        } else {
+            viewing = item
+        }
+    }
+
+    // MARK: - Selection actions
+
+    private func favoriteSelection() {
+        for id in selection { model.toggleFavorite(id) }
+        Theme.Haptics.success()
+        withAnimation(Theme.Motion.soft) {
+            selection.removeAll()
+            selecting = false
+        }
+    }
+
+    private func deleteSelection() {
+        for id in selection { model.delete(id) }
+        Theme.Haptics.warning()
+        withAnimation(Theme.Motion.soft) {
+            selection.removeAll()
+            selecting = false
+        }
+    }
+}
+
+/// The sticky month band: the month name carries the section, the year and the
+/// count sit beside it, and a hairline closes it off from the photos above.
+struct MonthHeader: View {
+    let month: Date
+    let count: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
+            Text(Format.monthName(month))
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            Text(Format.year(month))
+                .font(Theme.Text.footnote)
+                .foregroundStyle(Theme.inkTertiary)
+            Spacer(minLength: Theme.Space.xs)
+            Text(T.albumCount(count))
+                .font(Theme.Text.caption)
+                .foregroundStyle(Theme.inkTertiary)
+        }
+        .padding(.horizontal, Theme.Space.m)
+        .padding(.top, Theme.Space.s)
+        .padding(.bottom, Theme.Space.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack(alignment: .bottom) {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(Theme.canvas.opacity(0.55))
+                Rectangle().fill(Theme.hairline).frame(height: 0.7)
+            }
+        }
+    }
+}
+
+/// The action pill that appears while items are selected. It floats over the
+/// grid and the tab bar, so it never pushes the photos around.
+struct SelectionBar: View {
+    let count: Int
+    let canAct: Bool
+    let onFavorite: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s) {
+            Button(action: onFavorite) {
+                Image(systemName: "heart")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(canAct ? Theme.accent : Theme.inkTertiary)
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(!canAct)
+
+            Rectangle()
+                .fill(Theme.hairline)
+                .frame(width: 0.7, height: 24)
+
+            Button(action: onDelete) {
+                Image(systemName: "trash")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(canAct ? Theme.danger : Theme.inkTertiary)
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(!canAct)
+
+            Spacer(minLength: Theme.Space.xs)
+
+            Text(T.selectedCount(count))
+                .font(Theme.Text.footnote)
+                .foregroundStyle(Theme.inkSecondary)
+                .padding(.horizontal, Theme.Space.s)
+        }
+        .padding(.horizontal, Theme.Space.xs)
+        .frame(height: 54)
+        .frame(maxWidth: 300)
+        .background(GlassPill())
+    }
+}

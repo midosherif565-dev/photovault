@@ -1,0 +1,207 @@
+import SwiftUI
+import Combine
+import VaultCore
+
+struct LockView: View {
+    @ObservedObject var model: AppModel
+
+    @State private var entry = ""
+    @State private var message: String?
+    @State private var attempts: CGFloat = 0
+    @State private var lockoutUntil: Date?
+    @State private var now = Date()
+    @State private var breathing = false
+
+    private static let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    private var lockedOut: Bool {
+        guard let until = lockoutUntil else { return false }
+        return now < until
+    }
+
+    var body: some View {
+        ZStack {
+            LockBackdrop()
+
+            VStack(spacing: 0) {
+                Spacer(minLength: Theme.Space.l)
+                seal
+                heading
+                Spacer(minLength: Theme.Space.xl)
+                PasscodePad(count: entry.count,
+                            length: PasscodeRule.requiredDigits,
+                            isEnabled: !lockedOut,
+                            onDigit: append,
+                            onDelete: deleteLast)
+                messageLine
+                biometricsButton
+                Spacer(minLength: Theme.Space.s)
+            }
+            .padding(.horizontal, Theme.Space.xl)
+            .modifier(ShakeEffect(animatableData: attempts))
+        }
+        .onAppear {
+            withAnimation(Theme.Motion.breathe) { breathing = true }
+            if model.biometricsEnabled {
+                Task { await model.unlockWithBiometrics() }
+            }
+        }
+        .onReceive(Self.ticker) { value in
+            now = value
+            if let until = lockoutUntil, value >= until {
+                lockoutUntil = nil
+                message = nil
+            }
+        }
+    }
+
+    // MARK: - Pieces
+
+    private var seal: some View {
+        ZStack {
+            Circle()
+                .fill(Theme.accentWash)
+                .frame(width: 108, height: 108)
+                .blur(radius: 18)
+                .scaleEffect(breathing ? 1.06 : 0.94)
+
+            Circle()
+                .strokeBorder(Theme.accentHairline, lineWidth: 0.8)
+                .frame(width: 96, height: 96)
+
+            Image(systemName: "lock.fill")
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(Theme.accent)
+        }
+        .frame(height: 112)
+        .accessibilityHidden(true)
+    }
+
+    private var heading: some View {
+        VStack(spacing: 6) {
+            Text(T.appName)
+                .font(Theme.Text.wordmark)
+                .foregroundStyle(Theme.ink)
+            Capsule()
+                .fill(Theme.accentHairline)
+                .frame(width: 26, height: 2)
+                .padding(.vertical, 2)
+            Text(T.lockSubtitle)
+                .font(Theme.Text.footnote)
+                .foregroundStyle(Theme.inkSecondary)
+        }
+        .padding(.top, Theme.Space.l)
+    }
+
+    private var messageLine: some View {
+        Group {
+            if lockedOut, let until = lockoutUntil {
+                Text(T.waitSeconds(max(1, Int(until.timeIntervalSince(now).rounded(.up)))))
+                    .font(Theme.Text.footnote)
+                    .foregroundStyle(Theme.danger)
+            } else if let message {
+                Text(message)
+                    .font(Theme.Text.footnote)
+                    .foregroundStyle(Theme.danger)
+            } else {
+                Text(" ")
+                    .font(Theme.Text.footnote)
+            }
+        }
+        .frame(height: 22)
+        .padding(.top, Theme.Space.m)
+        .animation(Theme.Motion.soft, value: message)
+    }
+
+    @ViewBuilder
+    private var biometricsButton: some View {
+        if model.biometricsEnabled && !lockedOut {
+            Button {
+                Theme.Haptics.tap()
+                Task { await model.unlockWithBiometrics() }
+            } label: {
+                HStack(spacing: Theme.Space.xs) {
+                    Image(systemName: "faceid")
+                        .font(.system(size: 16, weight: .regular))
+                    Text(T.unlockWithFaceID)
+                        .font(Theme.Text.label)
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, Theme.Space.l)
+                .frame(height: 44)
+                .background(Capsule().fill(Theme.accentWash))
+                .overlay(Capsule().strokeBorder(Theme.accentHairline, lineWidth: 0.7))
+            }
+            .buttonStyle(PressableStyle())
+            .padding(.top, Theme.Space.l)
+        } else {
+            Color.clear.frame(height: 44).padding(.top, Theme.Space.l)
+        }
+    }
+
+    // MARK: - Entry
+
+    private func append(_ digit: String) {
+        guard !lockedOut, entry.count < PasscodeRule.requiredDigits else { return }
+        entry += digit
+        if entry.count == PasscodeRule.requiredDigits {
+            submit()
+        }
+    }
+
+    private func deleteLast() {
+        guard !entry.isEmpty else { return }
+        entry.removeLast()
+    }
+
+    private func submit() {
+        let entered = entry
+        entry = ""
+        Task { @MainActor in
+            let result = await model.unlock(passcode: entered)
+            switch result {
+            case .success:
+                message = nil
+                Theme.Haptics.success()
+            case .wrongPasscode(let remaining):
+                message = "\(T.wrongPasscode). \(T.triesLeft(remaining))"
+                reject()
+            case .lockedOut(let until):
+                lockoutUntil = until
+                now = Date()
+                message = nil
+                reject()
+            case .notConfigured:
+                message = T.notConfigured
+                reject()
+            case .unavailable:
+                message = T.startupHint
+                reject()
+            }
+        }
+    }
+
+    private func reject() {
+        Theme.Haptics.failure()
+        withAnimation(.linear(duration: 0.42)) { attempts += 1 }
+    }
+}
+
+/// A deeper canvas for the lock screen: ink at the top, one wide gold bloom,
+/// and nothing that looks like content underneath.
+struct LockBackdrop: View {
+    var body: some View {
+        ZStack {
+            Theme.canvas
+            LinearGradient(colors: [Theme.canvasEdge, Theme.canvas, Theme.canvas],
+                           startPoint: .topLeading,
+                           endPoint: .bottomTrailing)
+            RadialGradient(colors: [Theme.accent.opacity(0.16), .clear],
+                           center: .init(x: 0.5, y: 0.18),
+                           startRadius: 0,
+                           endRadius: 380)
+                .blendMode(.plusLighter)
+        }
+        .ignoresSafeArea()
+    }
+}

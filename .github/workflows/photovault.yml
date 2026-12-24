@@ -1,0 +1,260 @@
+name: build-photovault
+
+# Builds Photo Vault on GitHub's macOS runner.
+#
+# The order is the point: the XCTest suite runs first, and the ipa is only
+# packaged and published when every test passed. A run that fails at the tests
+# publishes photovault-error.txt instead of an ipa, and the installer reads the
+# report before it reads the ipa, so a bad build can never reach the phone.
+#
+# A successful run force-replaces builds/photovault with PhotoVault.ipa and
+# photovault-verdict.txt. A failed run replaces it with photovault-error.txt.
+# Every result names the commit it was built from, so an older run that lands
+# late cannot be mistaken for this one.
+#
+# No third party action is used: the source is cloned with git and the result is
+# pushed with git, so nothing here can break because an action moved to a new
+# runtime.
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'PhotoVault/**'
+      - '.github/workflows/photovault.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: photovault-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.actor != 'github-actions[bot]' &&
+      !contains(github.event.head_commit.message || '', '[skip ci]')
+    runs-on: macos-latest
+    timeout-minutes: 50
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      WORK: ${{ runner.temp }}/src
+      ART: ${{ runner.temp }}/art
+
+    steps:
+      - name: Read the source
+        run: |
+          set -euo pipefail
+          mkdir -p "$ART"
+          git clone --quiet --depth 1 --branch "${{ github.ref_name }}" \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$WORK"
+          cd "$WORK"
+          echo "built commit: $(git rev-parse HEAD)"
+          ls PhotoVault
+
+      - name: Use the newest Xcode
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          LATEST="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$LATEST" ]; then sudo xcode-select -s "$LATEST"; fi
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate the Xcode project
+        working-directory: ${{ runner.temp }}/src/PhotoVault
+        run: |
+          set -euo pipefail
+          xcodegen generate --spec project.yml
+          xcodebuild -list -project PhotoVault.xcodeproj
+
+      - name: Pick an iOS simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          xcrun simctl list runtimes | head -20 || true
+          DEVICE="$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          for runtime in sorted(data, reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for device in data[runtime]:
+                  if device.get("isAvailable"):
+                      print(device["name"])
+                      raise SystemExit(0)
+          raise SystemExit("no iOS simulator is installed on this runner")
+          ')"
+          echo "simulator: $DEVICE"
+          echo "device=$DEVICE" >> "$GITHUB_OUTPUT"
+
+      - name: Run the tests
+        id: tests
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}/src/PhotoVault
+        run: |
+          set -uo pipefail
+          xcodebuild test \
+            -project PhotoVault.xcodeproj \
+            -scheme PhotoVault \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.device }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-test" \
+            CODE_SIGNING_ALLOWED=NO \
+            > "$ART/tests.log" 2>&1
+          STATUS=$?
+          echo "xcodebuild test exit: $STATUS"
+          grep -E "^Test Case .* (passed|failed) \(" "$ART/tests.log" | tail -n 60 || true
+          tail -n 60 "$ART/tests.log"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          exit $STATUS
+
+      - name: Package the ipa
+        id: package
+        if: steps.tests.outcome == 'success'
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}/src/PhotoVault
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project PhotoVault.xcodeproj \
+            -scheme PhotoVault \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/dd-release" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            > "$ART/build.log" 2>&1 || { tail -n 120 "$ART/build.log"; exit 1; }
+          tail -n 5 "$ART/build.log"
+
+          PRODUCTS="$RUNNER_TEMP/dd-release/Build/Products/Release-iphoneos"
+          APP="$PRODUCTS/PhotoVault.app"
+          if [ ! -d "$APP" ]; then
+            echo "no PhotoVault.app was produced"
+            ls -R "$PRODUCTS" | head -60 || true
+            exit 1
+          fi
+          EXEC="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          if [ -z "$EXEC" ]; then echo "the app has no CFBundleExecutable"; exit 1; fi
+          if [ ! -f "$APP/$EXEC" ]; then echo "the executable $EXEC is missing from the bundle"; exit 1; fi
+          if [ ! -d "$APP/Frameworks/VaultCore.framework" ]; then
+            echo "VaultCore.framework was not embedded in the app"
+            ls -R "$APP" | head -40 || true
+            exit 1
+          fi
+
+          rm -rf "$ART/payload"
+          mkdir -p "$ART/payload/Payload"
+          cp -R "$APP" "$ART/payload/Payload/"
+          ( cd "$ART/payload" && zip -qry "$ART/PhotoVault.ipa" Payload )
+          SIZE="$(stat -f%z "$ART/PhotoVault.ipa")"
+          if [ "$SIZE" -lt 100000 ]; then echo "the ipa is only $SIZE bytes"; exit 1; fi
+          echo "ipa: $SIZE bytes"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+
+      - name: Write the report
+        id: report
+        if: always()
+        env:
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          PACKAGE_OUTCOME: ${{ steps.package.outcome }}
+          IPA_SIZE: ${{ steps.package.outputs.size }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          LOG="$ART/tests.log"
+          PASSED=0
+          FAILED=0
+          NAMES=""
+          if [ -f "$LOG" ]; then
+            PASSED="$(grep -cE "^Test Case .* passed \(" "$LOG" || true)"
+            FAILED="$(grep -cE "^Test Case .* failed \(" "$LOG" || true)"
+            NAMES="$(grep -E "^Test Case .* failed \(" "$LOG" \
+              | sed -E "s/.*Test Case '-\[([^ ]+) ([^]]+)\]'.*/\1.\2/" \
+              | sort -u | paste -sd, - || true)"
+          fi
+          echo "tests: $PASSED passed, $FAILED failed"
+          if [ "${TESTS_OUTCOME:-failed}" = "success" ] \
+             && [ "${PACKAGE_OUTCOME:-failed}" = "success" ] \
+             && [ -f "$ART/PhotoVault.ipa" ]; then
+            printf 'build ok | ipa present | %s bytes | tests %s passed, %s failed | commit %s\n' \
+              "${IPA_SIZE:-0}" "$PASSED" "$FAILED" "$SHA" > "$ART/verdict.txt"
+            cat "$ART/verdict.txt"
+          else
+            {
+              echo "Photo Vault did not build"
+              echo "commit: $SHA"
+              echo "stage: tests=${TESTS_OUTCOME:-unknown} package=${PACKAGE_OUTCOME:-not run}"
+              echo "tests: $PASSED passed, $FAILED failed"
+              if [ -n "$NAMES" ]; then
+                echo "failing tests:"
+                echo "$NAMES" | tr ',' '\n' | sed 's/^/  /'
+              fi
+              echo ""
+              echo "--- compiler errors ---"
+              ERRORS="$(grep -hE "(error|fatal error): " "$LOG" "$ART/build.log" 2>/dev/null | head -40 || true)"
+              if [ -n "$ERRORS" ]; then echo "$ERRORS"; else echo "  none found"; fi
+              echo ""
+              echo "--- last 60 lines of the test log ---"
+              tail -n 60 "$LOG" 2>/dev/null || echo "  the test step produced no log"
+              echo ""
+              echo "--- last 40 lines of the packaging log ---"
+              tail -n 40 "$ART/build.log" 2>/dev/null || echo "  the packaging step produced no log"
+            } > "$ART/photovault-error.txt"
+            head -n 25 "$ART/photovault-error.txt"
+          fi
+          if [ -f "$LOG" ]; then tail -n 4000 "$LOG" > "$ART/tests-trimmed.log"; fi
+          ls -la "$ART"
+
+      - name: Publish the result
+        id: publish
+        if: always()
+        continue-on-error: true
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd "$ART"
+          rm -rf publish
+          mkdir publish
+          cd publish
+          git init -q
+          git config user.email "photovault@users.noreply.github.com"
+          git config user.name "PhotoVault build"
+          if [ -f "$ART/verdict.txt" ] && [ -f "$ART/PhotoVault.ipa" ]; then
+            cp "$ART/PhotoVault.ipa" PhotoVault.ipa
+            cp "$ART/verdict.txt" photovault-verdict.txt
+          elif [ -f "$ART/photovault-error.txt" ]; then
+            cp "$ART/photovault-error.txt" photovault-error.txt
+          else
+            printf 'the build ended without a result\ncommit: %s\n' "$SHA" > photovault-error.txt
+          fi
+          if [ -f "$ART/tests-trimmed.log" ]; then cp "$ART/tests-trimmed.log" tests.log; fi
+          git add -A
+          git commit -q -m "result for $SHA"
+          git push --quiet --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" HEAD:refs/heads/builds/photovault
+          echo "published to builds/photovault"
+
+      - name: Fail the run when the app or the tests did not pass
+        if: always()
+        env:
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          PACKAGE_OUTCOME: ${{ steps.package.outcome }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+        run: |
+          set -uo pipefail
+          if [ "${TESTS_OUTCOME:-}" != "success" ]; then echo "the tests did not pass"; exit 1; fi
+          if [ "${PACKAGE_OUTCOME:-}" != "success" ]; then echo "the ipa was not packaged"; exit 1; fi
+          if [ "${PUBLISH_OUTCOME:-}" != "success" ]; then echo "the result was not published"; exit 1; fi
+          echo "tests passed and the ipa is published"

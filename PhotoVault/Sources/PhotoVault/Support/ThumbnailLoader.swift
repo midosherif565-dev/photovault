@@ -1,0 +1,81 @@
+import Foundation
+import UIKit
+import VaultCore
+
+/// Decrypts thumbnails off the main thread, at the size they are drawn, and
+/// keeps a bounded number of them in memory.
+///
+/// Three things this fixes: the cache had no limit, the queue was serial so a
+/// screenful of tiles decoded one at a time, and a second request for a tile
+/// that was already loading was answered with nothing, which left the cell
+/// blank until it scrolled away and back.
+final class ThumbnailLoader {
+    static let maxPixelSize = 320
+    private static let memoryLimit = 64 * 1024 * 1024
+    private static let itemLimit = 400
+
+    private let cache = NSCache<NSString, UIImage>()
+    private let queue: OperationQueue
+    private var waiters: [UUID: [(UIImage?) -> Void]] = [:]
+    private let mutex = NSLock()
+
+    var provider: ((UUID) -> Data?)?
+
+    init() {
+        cache.totalCostLimit = ThumbnailLoader.memoryLimit
+        cache.countLimit = ThumbnailLoader.itemLimit
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 4
+        queue.qualityOfService = .userInitiated
+        queue.name = "com.mohamed.photovault.thumbnails"
+        self.queue = queue
+    }
+
+    func cached(_ id: UUID) -> UIImage? {
+        cache.object(forKey: id.uuidString as NSString)
+    }
+
+    func load(_ id: UUID, completion: @escaping (UIImage?) -> Void) {
+        if let hit = cached(id) {
+            completion(hit)
+            return
+        }
+
+        mutex.lock()
+        if var pending = waiters[id] {
+            pending.append(completion)
+            waiters[id] = pending
+            mutex.unlock()
+            return
+        }
+        waiters[id] = [completion]
+        mutex.unlock()
+
+        queue.addOperation { [weak self] in
+            guard let self = self else { return }
+            let data = self.provider?(id)
+            var image: UIImage?
+            if let data = data,
+               let decoded = MediaProbe.downsampledImage(data, maxPixelSize: ThumbnailLoader.maxPixelSize) {
+                image = UIImage(cgImage: decoded)
+            }
+            if let image = image {
+                let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+                self.cache.setObject(image, forKey: id.uuidString as NSString, cost: cost)
+            }
+            self.mutex.lock()
+            let callbacks = self.waiters.removeValue(forKey: id) ?? []
+            self.mutex.unlock()
+            DispatchQueue.main.async {
+                for callback in callbacks { callback(image) }
+            }
+        }
+    }
+
+    func clear() {
+        mutex.lock()
+        waiters.removeAll()
+        mutex.unlock()
+        cache.removeAllObjects()
+    }
+}

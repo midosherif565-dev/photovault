@@ -1,0 +1,151 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Colour
+
+extension UIColor {
+    convenience init(rgb: UInt32, alpha: CGFloat = 1) {
+        self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255.0,
+                  green: CGFloat((rgb >> 8) & 0xFF) / 255.0,
+                  blue: CGFloat(rgb & 0xFF) / 255.0,
+                  alpha: alpha)
+    }
+}
+
+/// Every colour, size and curve the app draws with. Nothing outside this file
+/// picks a raw value, so the whole app moves together when one token changes.
+enum Theme {
+
+    static func dynamic(_ light: UInt32,
+                        _ dark: UInt32,
+                        lightAlpha: CGFloat = 1,
+                        darkAlpha: CGFloat = 1) -> Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(rgb: dark, alpha: darkAlpha)
+                : UIColor(rgb: light, alpha: lightAlpha)
+        })
+    }
+
+    // Surfaces: warm paper in the light, ink in the dark. Never pure white or
+    // pure black behind content; the viewer is the only true black.
+    static let canvas = dynamic(0xF5F3EE, 0x0A0A0B)
+    static let canvasEdge = dynamic(0xFCFAF6, 0x131315)
+    static let surface = dynamic(0xFFFFFF, 0x17171A)
+    static let surfaceSunken = dynamic(0xEBE7DF, 0x101012)
+    static let hairline = dynamic(0x000000, 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.11)
+    static let hairlineStrong = dynamic(0x000000, 0xFFFFFF, lightAlpha: 0.18, darkAlpha: 0.20)
+
+    // Ink
+    static let ink = dynamic(0x14130F, 0xF5F3ED)
+    static let inkSecondary = dynamic(0x5B584F, 0xA9A59C)
+    static let inkTertiary = dynamic(0x8B877C, 0x6F6C65)
+
+    // Champagne gold, used as a thin accent only: selection, favourites, the
+    // lock ring. Darker in the light theme so it still passes contrast on paper.
+    static let accent = dynamic(0x8F6B2A, 0xD9BC85)
+    static let accentBright = dynamic(0xB08B3F, 0xEBD3A3)
+    static let accentWash = dynamic(0x8F6B2A, 0xD9BC85, lightAlpha: 0.12, darkAlpha: 0.16)
+    static let accentHairline = dynamic(0x8F6B2A, 0xD9BC85, lightAlpha: 0.45, darkAlpha: 0.40)
+
+    static let danger = dynamic(0x9E3B2B, 0xE3806C)
+    static let dangerWash = dynamic(0x9E3B2B, 0xE3806C, lightAlpha: 0.10, darkAlpha: 0.16)
+
+    // The viewer sits on true black in both themes, like Photos.
+    static let viewer = Color.black
+    static let onViewer = Color.white
+    static let onViewerSecondary = Color.white.opacity(0.62)
+
+    // MARK: - Space
+
+    enum Space {
+        static let hair: CGFloat = 2
+        static let xxs: CGFloat = 4
+        static let xs: CGFloat = 8
+        static let s: CGFloat = 12
+        static let m: CGFloat = 16
+        static let l: CGFloat = 20
+        static let xl: CGFloat = 24
+        static let xxl: CGFloat = 32
+        static let huge: CGFloat = 44
+        static let screen: CGFloat = 20
+        static let gridGap: CGFloat = 2
+    }
+
+    enum Radius {
+        static let cell: CGFloat = 3
+        static let tile: CGFloat = 14
+        static let card: CGFloat = 20
+        static let sheet: CGFloat = 28
+    }
+
+    // MARK: - Type
+    //
+    // One family (the system face, which resolves to SF Arabic for Arabic text)
+    // and a short scale. Weight and size carry the hierarchy; no faux-bold.
+
+    enum Text {
+        static let display = Font.system(size: 31, weight: .bold)
+        static let title = Font.system(size: 23, weight: .semibold)
+        static let headline = Font.system(size: 17, weight: .semibold)
+        static let body = Font.system(size: 16, weight: .regular)
+        static let callout = Font.system(size: 15, weight: .regular)
+        static let label = Font.system(size: 14, weight: .medium)
+        static let footnote = Font.system(size: 13, weight: .regular)
+        static let caption = Font.system(size: 11.5, weight: .medium)
+        static let section = Font.system(size: 13, weight: .semibold)
+        static let wordmark = Font.system(size: 20, weight: .semibold)
+        static let keypad = Font.system(size: 27, weight: .regular)
+        static let mono = Font.system(size: 13, weight: .medium).monospacedDigit()
+    }
+
+    // MARK: - Motion
+
+    enum Motion {
+        static let snappy = Animation.spring(response: 0.30, dampingFraction: 0.84)
+        static let settle = Animation.spring(response: 0.45, dampingFraction: 0.88)
+        static let soft = Animation.easeInOut(duration: 0.28)
+        static let breathe = Animation.easeInOut(duration: 4.2).repeatForever(autoreverses: true)
+        static let shake = Animation.interpolatingSpring(stiffness: 520, damping: 12)
+    }
+
+    // MARK: - Haptics
+    //
+    // Wrapped so a view never touches UIKit feedback directly, and so the
+    // generators stay warm instead of being built on every tap.
+
+    @MainActor
+    enum Haptics {
+        private static let soft = UIImpactFeedbackGenerator(style: .soft)
+        private static let light = UIImpactFeedbackGenerator(style: .light)
+        private static let notify = UINotificationFeedbackGenerator()
+
+        static func prepare() {
+            soft.prepare()
+            light.prepare()
+            notify.prepare()
+        }
+
+        static func tap() {
+            light.impactOccurred(intensity: 0.55)
+            light.prepare()
+        }
+
+        static func press() {
+            soft.impactOccurred(intensity: 0.8)
+            soft.prepare()
+        }
+
+        static func success() {
+            notify.notificationOccurred(.success)
+        }
+
+        static func warning() {
+            notify.notificationOccurred(.warning)
+        }
+
+        static func failure() {
+            notify.notificationOccurred(.error)
+        }
+    }
+}

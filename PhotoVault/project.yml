@@ -1,0 +1,108 @@
+name: PhotoVault
+
+options:
+  bundleIdPrefix: com.mohamed.photovault
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_ENABLE_MODULES: YES
+  configs:
+    Debug:
+      ENABLE_TESTABILITY: YES
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+
+targets:
+
+  VaultCore:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Sources/VaultCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mohamed.photovault.core
+        PRODUCT_NAME: VaultCore
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "2.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  PhotoVault:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/PhotoVault
+    dependencies:
+      - target: VaultCore
+        embed: true
+    info:
+      path: Sources/PhotoVault/Info.plist
+      properties:
+        CFBundleDisplayName: Photo Vault
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations:
+          - ar
+        CFBundleShortVersionString: "2.1"
+        CFBundleVersion: "2"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: >-
+          خزنة الصور بتقرا الصور اللي تختارها بس، عشان تحفظ نسخة مشفّرة جوّا
+          التطبيق. الأصل بيتمسح من Photos بس لو فعّلت الإعداد ده.
+        NSPhotoLibraryAddUsageDescription: >-
+          خزنة الصور بتحفظ الصورة في مكتبتك لما تطلب تصديرها.
+        NSCameraUsageDescription: >-
+          خزنة الصور بتستخدم الكاميرا عشان تصوّر وتدخل الصورة للخزنة على طول.
+        NSFaceIDUsageDescription: >-
+          Face ID بيفتح الخزنة من غير ما تكتب الباسكود.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mohamed.photovault
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  VaultCoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/VaultCoreTests
+    dependencies:
+      - target: VaultCore
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mohamed.photovault.coretests
+        GENERATE_INFOPLIST_FILE: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @loader_path/Frameworks @executable_path/Frameworks"
+
+schemes:
+  PhotoVault:
+    build:
+      targets:
+        PhotoVault: all
+        VaultCoreTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - VaultCoreTests
