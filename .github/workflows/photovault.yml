@@ -195,8 +195,8 @@ jobs:
           FAILED=0
           NAMES=""
           if [ -f "$LOG" ]; then
-            PASSED="$(grep -cE "^Test Case .* passed \(" "$LOG" || true)"
-            FAILED="$(grep -cE "^Test Case .* failed \(" "$LOG" || true)"
+            PASSED="$(grep -cE '^Test [Cc]ase .*passed' "$LOG" || true)"
+            FAILED="$(grep -cE '^Test [Cc]ase .*failed' "$LOG" || true)"
             NAMES="$(grep -E "^Test Case .* failed \(" "$LOG" \
               | sed -E "s/.*Test Case '-\[([^ ]+) ([^]]+)\]'.*/\1.\2/" \
               | sort -u | paste -sd, - || true)"
@@ -278,10 +278,30 @@ jobs:
           PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
         run: |
           set -uo pipefail
-          PASSED="$(grep -cE "^Test Case .* passed \(" "$ART/tests.log" 2>/dev/null || echo 0)"
-          if [ "${TESTS_OUTCOME:-}" != "success" ]; then echo "the tests did not pass"; exit 1; fi
+          # No $ART here: it is not defined in this step, and under set -u that
+          # killed the gate before it could say anything. The log path is built
+          # from RUNNER_TEMP, and the counts are printed either way.
+          LOG="$RUNNER_TEMP/art/tests.log"
+          PASSED=0
+          FAILED=0
+          if [ -f "$LOG" ]; then
+            PASSED="$(grep -cE '^Test [Cc]ase .*passed' "$LOG" || true)"
+            FAILED="$(grep -cE '^Test [Cc]ase .*failed' "$LOG" || true)"
+          fi
+          echo "tests: $PASSED passed, $FAILED failed, ${EXPECTED_TESTS:-95} expected"
+          if [ "${TESTS_OUTCOME:-}" != "success" ]; then
+            echo "the tests did not pass"
+            if [ -f "$LOG" ]; then
+              echo '--- last 60 lines of the test log ---'
+              tail -n 60 "$LOG"
+            else
+              echo '--- there is no test log at all: the test step died before it wrote one ---'
+            fi
+            exit 1
+          fi
           if [ "${PASSED:-0}" -lt "${EXPECTED_TESTS:-95}" ]; then
-            echo "only $PASSED tests ran, $EXPECTED_TESTS expected"
+            echo "only $PASSED tests ran, ${EXPECTED_TESTS:-95} expected"
+            if [ -f "$LOG" ]; then tail -n 40 "$LOG"; fi
             exit 1
           fi
           if [ "${PACKAGE_OUTCOME:-}" != "success" ]; then echo "the ipa was not packaged"; exit 1; fi
