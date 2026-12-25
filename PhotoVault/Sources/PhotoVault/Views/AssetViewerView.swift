@@ -54,6 +54,10 @@ struct AssetViewerView: View {
     /// applied. The stored pixel size is the unrotated one, so it cannot be
     /// used to work out how far the picture may pan.
     @State private var pageAspect: CGFloat?
+    /// Pictures this session already decoded, so coming back to one is instant
+    /// instead of a second decrypt and downsample. Emptied when the viewer
+    /// closes and when the app leaves the screen.
+    @State private var decoded: [UUID: UIImage] = [:]
 
     init(model: AppModel, startItem: VaultItem, items: [VaultItem]) {
         self._model = ObservedObject(wrappedValue: model)
@@ -75,15 +79,23 @@ struct AssetViewerView: View {
         model.item(withID: currentID) ?? pages.first(where: { $0.id == currentID }) ?? startItem
     }
 
-    /// Previous, current, next. Two nil slots at the ends, so the strip always
-    /// has three pages and the current one always sits in the middle.
-    private var window: [VaultItem?] {
+    /// The pages on screen: previous at -1, current at 0, next at +1.
+    ///
+    /// Each page is identified by its photo, not by the slot number it happens
+    /// to sit in. That is the difference between a page that slides from one
+    /// slot to the other and a page that is thrown away and built again: with
+    /// the slot as the identity, every swipe changed the id of the content in
+    /// the middle, SwiftUI rebuilt the page from scratch, and the photo decoded
+    /// again from nil. That was the flash and the "strange" turn.
+    private var visible: [VisiblePage] {
         guard let index = pages.firstIndex(where: { $0.id == currentID }) else {
-            return [nil, current, nil]
+            return [VisiblePage(item: current, slot: 0)]
         }
-        let previous = pages.indices.contains(index - 1) ? pages[index - 1] : nil
-        let next = pages.indices.contains(index + 1) ? pages[index + 1] : nil
-        return [previous, pages[index], next]
+        var result: [VisiblePage] = []
+        if index > 0 { result.append(VisiblePage(item: pages[index - 1], slot: -1)) }
+        result.append(VisiblePage(item: pages[index], slot: 0))
+        if index + 1 < pages.count { result.append(VisiblePage(item: pages[index + 1], slot: 1)) }
+        return result
     }
 
     private var position: Int {
@@ -98,25 +110,25 @@ struct AssetViewerView: View {
                     .opacity(backdropOpacity)
                     .ignoresSafeArea()
 
-                // The neighbours ride in the same strip, so a swipe reveals the
-                // next photo at the edge instead of a black gap, and the page
-                // that leaves slides out rather than vanishing.
-                HStack(spacing: 0) {
-                    ForEach(0..<3, id: \.self) { slot in
-                        Group {
-                            if let item = window[slot] {
-                                page(for: item)
-                            } else {
-                                Color.clear
-                            }
-                        }
-                        .frame(width: size.width, height: size.height)
+                // Every page is placed by its slot and identified by its photo.
+                // The page that moves from slot 1 to slot 0 is the same view the
+                // whole way: it slides, it is not rebuilt, and the picture does
+                // not decode again.
+                ZStack {
+                    ForEach(visible) { entry in
+                        pageContent(for: entry.item, isCurrent: entry.slot == 0)
+                            .frame(width: size.width, height: size.height)
+                            // The zoom and the drag-to-dismiss belong to the
+                            // page on screen. On the whole strip they carried
+                            // the neighbours along with it.
+                            .scaleEffect(entry.slot == 0 ? zoom.scale : 1)
+                            .offset(x: CGFloat(entry.slot) * size.width + pageOffset
+                                        + (entry.slot == 0 ? zoom.offset.width : 0),
+                                    y: entry.slot == 0 ? dismissOffset + zoom.offset.height : 0)
+                            .id(entry.item.id)
                     }
                 }
-                .frame(width: size.width, height: size.height, alignment: .leading)
-                .offset(x: -size.width + pageOffset)
-                .scaleEffect(zoom.scale)
-                .offset(x: zoom.offset.width, y: dismissOffset + zoom.offset.height)
+                .frame(width: size.width, height: size.height)
 
                 // The video plays here, in the stack, with no scaleEffect and
                 // no offset over it. That is the whole fix for a video that had
@@ -207,6 +219,12 @@ struct AssetViewerView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
             captured = UIScreen.main.isCaptured
         }
+        .onChange(of: scenePhase) { _, phase in
+            // Leaving the app is a lock in everything but name: the pictures
+            // do not stay decoded in memory behind the scrim.
+            if phase != .active { decoded.removeAll() }
+        }
+        .onDisappear { decoded.removeAll() }
     }
 
     private var backdropOpacity: Double {
@@ -217,20 +235,33 @@ struct AssetViewerView: View {
     // MARK: - Page content
 
     @ViewBuilder
-    private func page(for item: VaultItem) -> some View {
-        if item.kind == .video {
-            // A still, never the player: AVPlayerViewController draws black
-            // inside a scaled and offset hierarchy, and a neighbour in the
-            // strip was playing its soundtrack off screen.
-            VideoPoster(loader: model.thumbnails, item: item)
-                .id(item.id)
+    private func pageContent(for item: VaultItem, isCurrent: Bool) -> some View {
+        if !isCurrent || item.kind == .video {
+            // A neighbour is never decoded at full size: it is the thumbnail
+            // that is already on disk. Decoding 2400px for the page either side
+            // is what made a swipe heavy. A video's still is a poster in both
+            // cases: AVPlayerViewController draws black inside a scaled or
+            // offset hierarchy, and a neighbour's soundtrack played off screen.
+            ThumbPoster(loader: model.thumbnails, item: item)
         } else {
-            PhotoPage(model: model, item: item, isCurrent: item.id == currentID) { id, drawn in
+            PhotoPage(model: model,
+                      item: item,
+                      isCurrent: true,
+                      cachedImage: decoded[item.id]) { id, image, drawn in
+                remember(image, for: id)
                 guard id == currentID else { return }
                 pageAspect = drawn.height > 0 ? drawn.width / drawn.height : nil
             }
-            .id(item.id)
         }
+    }
+
+    /// Six full pictures is already a lot to hold; the oldest goes first.
+    private func remember(_ image: UIImage, for id: UUID) {
+        if decoded.count >= 6, decoded[id] == nil,
+           let oldest = decoded.keys.first(where: { $0 != currentID }) {
+            decoded.removeValue(forKey: oldest)
+        }
+        decoded[id] = image
     }
 
     // MARK: - Chrome
@@ -627,6 +658,12 @@ struct AssetViewerView: View {
     }
 }
 
+private struct VisiblePage: Identifiable {
+    let item: VaultItem
+    let slot: Int
+    var id: UUID { item.id }
+}
+
 // MARK: - Zoom
 
 /// Zoom and pan for the page on screen, always inside the photo's own edges.
@@ -655,10 +692,11 @@ private enum DragAxis {
 
 // MARK: - Pages
 
-/// The still that stands in for a video in the strip. It keeps the decoded
-/// thumbnail in its own state: the loader is a cache, not an observable, so the
-/// old version never drew anything unless the image happened to be warm.
-struct VideoPoster: View {
+/// The still that stands in for a page that is not the one on screen. It keeps
+/// the decoded thumbnail in its own state: the loader is a cache, not an
+/// observable, so a version that read `cached` inline never drew anything
+/// unless the image happened to be warm already.
+struct ThumbPoster: View {
     let loader: ThumbnailLoader
     let item: VaultItem
 
@@ -694,23 +732,23 @@ struct PhotoPage: View {
     /// the strip are drawn from their thumbnail: decoding three 2400px images
     /// for a swipe that may never happen was the biggest spike in the viewer.
     var isCurrent: Bool = true
-    /// The size the decoded picture draws at, orientation included. The viewer
-    /// needs it to know how far the picture may pan when zoomed.
-    let onLoaded: (UUID, CGSize) -> Void
+    /// The full picture, when this session already decoded it. Coming back to
+    /// a photo you have already seen should not decrypt it again.
+    var cachedImage: UIImage?
+    /// The picture and the size it draws at, orientation included. The viewer
+    /// keeps the picture for the session and needs the size to know how far the
+    /// photo may pan when it is zoomed.
+    let onLoaded: (UUID, UIImage, CGSize) -> Void
 
     @State private var image: UIImage?
-    @State private var thumb: UIImage?
     @State private var failed = false
+
+    private var shown: UIImage? { image ?? cachedImage }
 
     var body: some View {
         Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .transition(.opacity)
-            } else if let thumb {
-                Image(uiImage: thumb)
+            if let shown {
+                Image(uiImage: shown)
                     .resizable()
                     .scaledToFit()
                     .transition(.opacity)
@@ -729,9 +767,7 @@ struct PhotoPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: "\(item.id)-\(isCurrent)") {
-            if thumb == nil, let cached = model.thumbnails.cached(item.id) { thumb = cached }
-            guard isCurrent else { return }
-            guard image == nil, !failed else { return }
+            guard isCurrent, image == nil, cachedImage == nil, !failed else { return }
             let model = self.model
             let id = item.id
             let decoded: UIImage? = await Task.detached(priority: .userInitiated) { () -> UIImage? in
@@ -739,10 +775,10 @@ struct PhotoPage: View {
                       let scaled = MediaProbe.downsampledImage(data, maxPixelSize: 2400) else { return nil }
                 return UIImage(cgImage: scaled)
             }.value
-            if let decoded {
-                withAnimation(Theme.Motion.soft) { image = decoded }
+            if let picture = decoded {
+                withAnimation(Theme.Motion.soft) { image = picture }
                 guard !Task.isCancelled else { return }
-                onLoaded(item.id, decoded.size)
+                onLoaded(item.id, picture, picture.size)
             } else {
                 failed = true
             }
