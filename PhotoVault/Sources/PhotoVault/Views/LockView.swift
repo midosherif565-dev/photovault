@@ -87,6 +87,11 @@ struct LockView: View {
         }
         .padding(.horizontal, Theme.Space.xl)
         .modifier(ShakeEffect(animatableData: attempts))
+        // The dot row only said "3 من 8 أرقام" when he went looking for it.
+        .onChange(of: entry.count) { _, count in
+            AccessibilityNotification.Announcement(
+                T.digitsProgress(count, PasscodeRule.requiredDigits)).post()
+        }
     }
 
     private var seal: some View {
@@ -211,7 +216,8 @@ struct LockView: View {
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, Theme.Space.l)
-                .frame(height: 44)
+                .padding(.vertical, Theme.Space.xs)
+                .frame(minHeight: 44)
                 .background(Capsule().fill(Theme.accentWash))
                 .overlay(Capsule().strokeBorder(Theme.accentHairline, lineWidth: 0.7))
             }
@@ -260,7 +266,7 @@ struct LockView: View {
                 lockoutUntil = until
                 now = Date()
                 message = nil
-                AccessibilityNotification.Announcement(T.keypadClosedHint).post()
+                AccessibilityNotification.Announcement(T.keypadClosedHint(Biometrics.label)).post()
                 reject()
             case .notConfigured:
                 message = T.notConfigured

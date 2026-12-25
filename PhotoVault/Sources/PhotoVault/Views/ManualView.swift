@@ -72,6 +72,8 @@ struct ManualView: View {
                 Button(T.done) { dismiss() }
                     .font(Theme.Text.label)
                     .foregroundStyle(Theme.accent)
+                    .padding(.vertical, Theme.Space.xs)
+                    .frame(minHeight: 44)
             }
             .padding(Theme.Space.m)
 

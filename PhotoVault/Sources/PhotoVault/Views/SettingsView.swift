@@ -166,7 +166,7 @@ struct SettingsView: View {
 
             if model.biometricsAvailable {
                 ToggleRow(symbol: "faceid",
-                          title: model.biometricsKind == "Touch ID" ? T.biometricsTitle("Touch ID") : T.biometrics,
+                          title: T.biometricsSetting(model.biometricsKind),
                           isOn: Binding(get: { model.biometricsEnabled },
                                         set: { value in
                                             Task {
@@ -518,9 +518,12 @@ struct ToggleRow: View {
                 .font(Theme.Text.body)
                 .foregroundStyle(Theme.ink)
             Spacer(minLength: 0)
-            Toggle("", isOn: $isOn)
+            Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(Theme.accent)
+                // The switch had no name of its own: VoiceOver read "switch,
+                // on" and nothing else.
+                .accessibilityLabel(title)
         }
         .padding(.horizontal, Theme.Space.m)
         .frame(minHeight: 54)

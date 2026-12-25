@@ -69,7 +69,8 @@ public final class VaultStore {
                            pixelWidth: Int = 0,
                            pixelHeight: Int = 0,
                            thumbnail: Data? = nil,
-                           sourceIdentifier: String? = nil) throws -> VaultItem {
+                           sourceIdentifier: String? = nil,
+                           duration: Double? = nil) throws -> VaultItem {
         try ensureOpen()
         let attributes = try? fileManager.attributesOfItem(atPath: sourceURL.path)
         let byteSize = (attributes?[.size] as? NSNumber)?.intValue ?? 0
@@ -132,7 +133,8 @@ public final class VaultStore {
                              pixelHeight: pixelHeight,
                              mediaFilename: mediaFilename,
                              thumbFilename: thumbFilename,
-                             sourceIdentifier: sourceIdentifier)
+                             sourceIdentifier: sourceIdentifier,
+                             duration: duration)
         do {
             try withIndexLock { try index.add(item) }
         } catch {
@@ -395,6 +397,18 @@ public final class VaultStore {
     }
 
     // MARK: - Change
+
+    /// A film imported before the length was recorded learns it once, when it
+    /// is first opened, and never again: without this every legacy film would
+    /// be decrypted on every scroll.
+    public func setDuration(_ seconds: Double, id: UUID) throws {
+        guard seconds.isFinite, seconds > 0 else { return }
+        try withOpenIndex {
+            guard var item = index.item(withID: id), item.duration == nil else { return }
+            item.duration = seconds
+            try index.update(item)
+        }
+    }
 
     public func setFavorite(_ isFavorite: Bool, id: UUID) throws {
         try withOpenIndex {

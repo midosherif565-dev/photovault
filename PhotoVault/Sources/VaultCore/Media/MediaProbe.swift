@@ -24,12 +24,17 @@ public enum MediaProbe {
         public var poster: Data?
         public var pixelWidth: Int
         public var pixelHeight: Int
+        /// Seconds. Read here, once, so no screen ever has to open the film
+        /// again to print its length.
+        public var duration: Double?
 
-        public init(creationDate: Date?, poster: Data?, pixelWidth: Int, pixelHeight: Int) {
+        public init(creationDate: Date?, poster: Data?, pixelWidth: Int, pixelHeight: Int,
+                    duration: Double? = nil) {
             self.creationDate = creationDate
             self.poster = poster
             self.pixelWidth = pixelWidth
             self.pixelHeight = pixelHeight
+            self.duration = duration
         }
     }
 
@@ -191,9 +196,15 @@ public enum MediaProbe {
             poster = jpeg(from: image)
         }
 
+        var seconds: Double?
+        if let loaded = try? asset.load(.duration) {
+            let value = loaded.seconds
+            if value.isFinite, value > 0 { seconds = value }
+        }
         return VideoInfo(creationDate: creationDate,
                          poster: poster,
                          pixelWidth: width,
-                         pixelHeight: height)
+                         pixelHeight: height,
+                         duration: seconds)
     }
 }

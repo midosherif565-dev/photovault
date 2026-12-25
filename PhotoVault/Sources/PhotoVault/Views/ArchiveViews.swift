@@ -307,7 +307,7 @@ struct RecoveryCodeSheet: View {
                 } label: {
                     HStack(spacing: Theme.Space.xs) {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        Text(copied ? T.albumSaved : T.recoveryShowCode)
+                        Text(copied ? T.copied : T.recoveryShowCode)
                     }
                     .font(Theme.Text.label)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -320,6 +320,7 @@ struct RecoveryCodeSheet: View {
                     ForEach(Array(gateIndices.enumerated()), id: \.offset) { pair in
                         TextField("", text: pair.offset == 0 ? $gateA : $gateB,
                                   prompt: Text(T.recoveryGatePlaceholder("\(gateIndices[pair.offset] + 1)")))
+                            .accessibilityLabel(T.recoveryGateField(gateIndices[pair.offset] + 1))
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .multilineTextAlignment(.center)
@@ -355,10 +356,13 @@ struct RecoveryCodeSheet: View {
                 .foregroundStyle(Theme.inkSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .confirmationDialog(T.recoveryLeaveTitle, isPresented: $showLeaveConfirm, titleVisibility: .visible) {
-                    Button(T.recoveryLater, role: .destructive) {
+                    // One way out, one name for it, and the confirmation says
+                    // what leaving costs. Two buttons that both left read as a
+                    // choice when there was none.
+                    Button(T.recoveryLeaveConfirm, role: .destructive) {
                         model.dismissRecoveryCode()
                     }
-                    Button(T.cancel, role: .cancel) {}
+                    Button(T.recoveryStay, role: .cancel) {}
                 } message: {
                     Text(T.recoveryShowOnce)
                 }
@@ -472,6 +476,10 @@ struct SecurityPageView: View {
                 .foregroundStyle(ok ? Theme.ink : Theme.danger)
                 .multilineTextAlignment(.trailing)
         }
+        // One swipe, one sentence: it used to be the icon's symbol name, then
+        // the title, then the value, as three separate stops.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title)، \(value)")
     }
 
     private func block(_ title: String, _ body: String, @ViewBuilder lines: () -> some View) -> some View {
@@ -493,8 +501,14 @@ struct SecurityPageView: View {
             VStack(spacing: Theme.Space.m) {
                 block(T.protectionProtects,
                       "كل صورة وكل فيديو بيتشفّروا لوحدهم بـ AES-256-GCM، والمفتاح مربوط بالجهاز. مفيش نسخ سحابي ولا حساب.") {
-                    line(T.protectionLineKey, model.lockState == .unlocked ? T.protectionOn : T.protectionOff,
-                         ok: model.lockState == .unlocked)
+                    // The key lives on the device whether or not the vault is
+                    // open. This row used to read "missing" exactly while the
+                    // vault was locked, which is backwards.
+                    line(T.protectionLineKey, T.protectionOn, ok: true)
+                    line(T.protectionLineIndex, T.protectionOn, ok: true)
+                    line(T.protectionLineLock,
+                         model.lockState == .unlocked ? T.lockOpen : T.lockClosed,
+                         ok: model.lockState != .unlocked)
                     line(T.protectionLineBackup,
                          model.backupExclusionWarning ? T.protectionOff : T.protectionOn,
                          ok: !model.backupExclusionWarning)
@@ -508,9 +522,12 @@ struct SecurityPageView: View {
                          ok: model.recoveryIsSetUp)
                 }
 
+                // No tick in here: this block lists what the vault cannot
+                // protect him from, and a green check under that heading read
+                // as a promise it does not make.
                 block(T.protectionCannot,
                       "اللي يعرف الباسكود، أو يمسك الموبايل مفتوح. وأي حاجة تطلع من الخزنة — صورة مشاركة أو سكرين شوت — بتبقى برّه الحماية. iOS مبيسمحش لأي تطبيق يمنع تصوير الشاشة.") {
-                    line(T.protectionLineIndex, T.protectionOn, ok: true)
+                    EmptyView()
                 }
 
                 block(T.protectionDeleted,

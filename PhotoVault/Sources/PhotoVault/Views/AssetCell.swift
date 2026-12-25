@@ -38,11 +38,12 @@ struct AssetCell: View {
     /// every cell in the grid, with no date and nothing about video, favourite
     /// or selection.
     private var accessibilityDescription: String {
-        var parts = [Format.longDate(item.capturedAt)]
-        if item.kind == .video { parts.append(T.videoLabel) }
+        // "صورة" or "فيديو" first, then the date: the cell used to open with a
+        // date, and said "selected" in its label and again as a trait.
+        var parts = [item.kind == .video ? T.videoLabel : T.photoLabel,
+                     Format.longDate(item.capturedAt)]
         if item.isFavorite { parts.append(T.inFavorites) }
         if item.deletedAt != nil { parts.append(T.inDeleted) }
-        if selecting { parts.append(selected ? T.selectedYes : T.selectedNo) }
         return parts.joined(separator: "، ")
     }
 
@@ -77,8 +78,9 @@ struct AssetCell: View {
                         .font(.system(size: 17, weight: .light))
                     if failed {
                         Text(T.unreadable)
-                            .font(.system(size: 9))
-                            .lineLimit(1)
+                            .font(.caption2)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
                     }
                 }
                 .foregroundStyle(Theme.inkTertiary.opacity(failed ? 0.9 : 0.55))
@@ -126,12 +128,14 @@ struct AssetCell: View {
                 HStack(alignment: .top) {
                     Spacer(minLength: 0)
                     if selecting {
+                        // 1.84:1 on a white photo before: a white ring on a
+                        // pale disc. Dark disc under a white ring, both ways.
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 19, weight: .regular))
                             .foregroundStyle(selected ? Theme.accent : Color.white)
                             .background(
                                 Circle()
-                                    .fill(selected ? Color.white : Color.black.opacity(0.25))
+                                    .fill(selected ? Color.white : Color.black.opacity(0.55))
                                     .frame(width: 17, height: 17)
                             )
                             .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
@@ -156,6 +160,13 @@ struct AssetCell: View {
         .animation(Theme.Motion.soft, value: image == nil)
         .task(id: "duration-\(item.id)") {
             guard item.kind == .video else { return }
+            // The length was measured once at import. Only a film imported
+            // before that existed falls through to the store, and the store
+            // hands it back to the vault so it is never measured twice.
+            if let recorded = item.duration, recorded.isFinite, recorded > 0 {
+                duration = recorded
+                return
+            }
             if let known = VideoDurationStore.shared.cached(item.id) {
                 duration = known
                 return

@@ -33,6 +33,10 @@ final class VideoProbeTests: XCTestCase {
         XCTAssertEqual(info.pixelHeight, 1920)
         XCTAssertNotNil(info.poster, "a video with no poster shows as a blank tile")
         XCTAssertGreaterThan(info.poster?.count ?? 0, 0)
+        // The length is measured here, once, so no screen has to open the film
+        // again to print it under the tile.
+        let seconds = try XCTUnwrap(info.duration, "the probe has to report how long the film runs")
+        XCTAssertEqual(seconds, 2, accuracy: 0.5)
 
         // The date is checked against what the asset itself carries, not
         // against what this test hoped to write: if the writer stored the

@@ -127,7 +127,7 @@ struct SearchView: View {
             }
             Button(T.cancel, role: .cancel) {}
         } message: {
-            Text(T.albumEmpty)
+            Text(T.albumSaveMessage)
         }
         // Always visible, never hidden by a scroll: this is the whole screen.
         .searchable(text: $query,
@@ -260,7 +260,8 @@ struct FilterChip: View {
             }
             .foregroundStyle(isOn ? Theme.accent : Theme.inkSecondary)
             .padding(.horizontal, Theme.Space.s)
-            .frame(height: 34)
+            .padding(.vertical, 6)
+            .frame(minHeight: 34)
             .background(
                 Capsule()
                     .fill(isOn ? Theme.accentWash : Theme.surface)

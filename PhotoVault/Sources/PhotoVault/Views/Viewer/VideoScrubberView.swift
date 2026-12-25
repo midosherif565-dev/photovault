@@ -61,7 +61,7 @@ final class VideoScrubberView: UIView {
         // must not read 0:00.
         totalLabel.text = nil
 
-        track.backgroundColor = UIColor.white.withAlphaComponent(0.28)
+        track.backgroundColor = UIColor.white.withAlphaComponent(0.45)
         track.layer.cornerRadius = VideoScrubberView.trackHeight / 2
         track.layer.masksToBounds = true
         addSubview(track)
@@ -262,6 +262,13 @@ final class VideoScrubberView: UIView {
 
     // MARK: - Showing and hiding
 
+    /// The page tap that reveals the transport is not reachable with
+    /// VoiceOver, so focus is the way back to it.
+    override func accessibilityElementDidBecomeFocused() {
+        super.accessibilityElementDidBecomeFocused()
+        reveal()
+    }
+
     func reveal() {
         hideWork?.cancel()
         hideWork = nil
@@ -276,6 +283,9 @@ final class VideoScrubberView: UIView {
         hideWork?.cancel()
         hideWork = nil
         guard !isScrubbing else { return }
+        // Three seconds in, the transport vanished even with VoiceOver on, and
+        // the page tap that would bring it back was not reachable.
+        guard !UIAccessibility.isVoiceOverRunning else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.isScrubbing, SharedVideoPlayer.shared.isPlaying else { return }
             UIView.animate(withDuration: 0.3, animations: {

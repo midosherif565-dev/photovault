@@ -140,7 +140,25 @@ final class AppModel: ObservableObject {
     /// Shown exactly once, at setup. Only the wrapped form is ever written.
     @Published var recoveryCode: String?
     @Published private(set) var recoveryIsSetUp = false
-    @Published private(set) var smartAlbums: [SmartAlbum] = []
+    @Published private(set) var smartAlbums: [SmartAlbum] = [] {
+        didSet {
+            // Read on the reload queue; the list itself only changes when he
+            // saves or deletes an album.
+            albumSnapshotLock.lock()
+            smartAlbumsSnapshot = smartAlbums
+            albumSnapshotLock.unlock()
+        }
+    }
+    /// The matches for every saved album, rebuilt with the lists.
+    @Published private(set) var smartAlbumMatches: [UUID: [VaultItem]] = [:]
+    private let albumSnapshotLock = NSLock()
+    private var smartAlbumsSnapshot: [SmartAlbum] = []
+
+    private func albumsForReload() -> [SmartAlbum] {
+        albumSnapshotLock.lock()
+        defer { albumSnapshotLock.unlock() }
+        return smartAlbumsSnapshot
+    }
     @Published private(set) var duplicateGroups: [DuplicateGroup] = []
     @Published private(set) var duplicateScanning = false
     @Published private(set) var vaultCheckRunning = false
@@ -180,7 +198,7 @@ final class AppModel: ObservableObject {
         self.biometricsKind = Biometrics.label
         self.library = PhotosLibraryService()
         if lock.isUnavailable {
-            self.startupFailure = "مقدرناش نقرا الباسكود المحفوظ، فالتطبيق فاضل مقفول. صورك لسه على التليفون، متقلقش."
+            self.startupFailure = T.vaultReadFailed
         }
     }
 
@@ -194,7 +212,7 @@ final class AppModel: ObservableObject {
         // were never mentioned again.
         let interrupted = Self.pendingImportCount()
         if interrupted > 0 {
-            noticeMessage = "الاستيراد اتقطع قبل كده و\(interrupted) صورة ممكن ما دخلوش. ابدأ تاني وهنخطى اللي اتسجل."
+            noticeMessage = T.importInterrupted(interrupted)
             // Said once. Left in place it came back on every launch.
             Self.clearPendingImport()
         }
@@ -312,11 +330,14 @@ final class AppModel: ObservableObject {
                 VideoDurationStore.shared.urlProvider = { [weak self] item in
                     self?.playbackURL(for: item)
                 }
+                VideoDurationStore.shared.setLearnedHook { [weak self] id, seconds in
+                    self?.rememberDuration(id, seconds: seconds)
+                }
                 self.keyMismatch = false
                 self.startupFailure = nil
                 self.recoveredCount = opened.recovered
                 if opened.recovered > 0 {
-                    self.noticeMessage = "\(opened.recovered) ملف اترجع من الملفات نفسها. التواريخ والأسماء اتظبطت من الملف."
+                    self.noticeMessage = T.recoveredNotice(opened.recovered)
                 }
                 self.reconcileNotice = Self.reconcileText(opened)
                 self.isOpening = false
@@ -488,16 +509,19 @@ final class AppModel: ObservableObject {
         VaultPlaybackRegistry.shared.releaseAll()
         coordinator = nil
         masterKey = nil
+        thumbnails.cancelPrefetch()
         thumbnails.clear()
         thumbnails.provider = nil
         VideoDurationStore.shared.clear()
         VideoDurationStore.shared.urlProvider = nil
+        VideoDurationStore.shared.setLearnedHook(nil)
         items = []
         deletedItems = []
         photoItems = []
         videoItems = []
         favoriteItems = []
         itemsByID = [:]
+        smartAlbumMatches = [:]
         sections = []
         isReady = false
         reconcileNotice = nil
@@ -515,19 +539,19 @@ final class AppModel: ObservableObject {
     private static func reconcileText(_ opened: OpenedVault) -> String? {
         var parts: [String] = []
         if opened.report.quarantinedFiles > 0 {
-            parts.append("\(opened.report.quarantinedFiles) ملف مشفّر مش موجود في الفهرس اتحفظ في مجلد Orphans، ماتمسحش.")
+            parts.append(T.orphanNotice(opened.report.quarantinedFiles))
         }
         if opened.report.refusedBecauseIndexIsEmpty {
-            parts.append("الفهرس فاضي والملفات موجودة، فالتطبيق وقف التنظيف بدل ما يمسح حاجة. الصور زي ما هي.")
+            parts.append(T.indexEmptyFilesPresent)
         }
         if opened.report.recordsWithoutFiles > 0 {
-            parts.append("\(opened.report.recordsWithoutFiles) سجل كان ملفه مش موجود فاتشال من الفهرس.")
+            parts.append(T.recordsDropped(opened.report.recordsWithoutFiles))
         }
         if opened.droppedLines > 0 {
-            parts.append("\(opened.droppedLines) سطر في الفهرس كان ناقص واتخطى، والباقي اتحفظ.")
+            parts.append(T.linesSkipped(opened.droppedLines))
         }
         if opened.readOnly {
-            parts.append("الخزنة دي معمولة بنسخة أحدث من التطبيق، فهي مفتوحة للقراءة بس ومفيش أي كتابة عليها.")
+            parts.append(T.vaultNewerVersion)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -536,20 +560,20 @@ final class AppModel: ObservableObject {
         if let error = error as? VaultOpenError {
             switch error {
             case .keyMissingWithMedia:
-                return "الخزنة فيها ملفات، بس المفتاح اللي بيفتحها مش على التليفون. مفيش حاجة اتمسحت. جرّب تاني، ولو فضلت ابعتلي الرسالة دي."
+                return T.keyNotOnPhone
             case .keyMismatch:
-                return "المفتاح الموجود مش بيفتح الملفات اللي في الخزنة. التطبيق قفل الكتابة عشان مايخلطش مفاتيح، والصور زي ما هي."
+                return T.keyDoesNotMatch
             case .indexLost:
-                return "ملف الفهرس ضاع أو اتقطع، والملفات المشفرة موجودة. مفيش حاجة اتمسحت: التطبيق وقف بدل ما يعتبرهم ملفات يتيمة."
+                return T.indexLostFilesPresent
             }
         }
         if let error = error as? VaultPathError {
             switch error {
             case .applicationSupportUnavailable:
-                return "التطبيق مش قادر يوصل للتخزين بتاعه، فالخزنة ماتفتحتش."
+                return T.storageUnreachable
             }
         }
-        return "الخزنة ماتفتحتش. جرّب تقفل التطبيق وتفتحه تاني. لو فضلت، ابعتلي الرسالة دي: \(error.localizedDescription)"
+        return T.openFailedDetail(error.localizedDescription)
     }
 
     private func purgeExpired() {
@@ -810,7 +834,7 @@ final class AppModel: ObservableObject {
         let allowed = await PhotoLibraryAccess.requestDeleteAuthorization()
         await MainActor.run { self.deleteOriginalsAfterImport = allowed }
         guard !allowed else { return nil }
-        return "مقدرناش ناخد صلاحية تعديل الصور، فحذف الأصل مقفول. لو عايزه: Settings > Photos > Photo Vault > Full Access."
+        return T.photoAccessDenied
     }
 
     @discardableResult
@@ -834,7 +858,7 @@ final class AppModel: ObservableObject {
             settings.biometricsEnabled = false
             lock.setBiometricsEnabled(false)
             biometricsEnabled = false
-            return "افتح الخزنة بالكود الأول، وبعدها تشغّل البصمة."
+            return T.biometricsNeedsPasscodeFirst(Biometrics.label)
         }
         // The switch used to turn itself on and hope. The copy is read back
         // before the setting is kept, so "on" means it can actually open.
@@ -861,12 +885,12 @@ final class AppModel: ObservableObject {
             lockMessage = nil
             return nil
         }
-        return "مقدرناش نخزّن نسخة المفتاح للبصمة، فالبصمة سايبينها مقفولة. الكود شغال."
+        return T.biometricsKeyStoreFailed(Biometrics.label)
     }
 
     func unlockWithBiometrics() async {
         guard biometricsEnabled, !isOpening else { return }
-        guard await Biometrics.authenticate(reason: "افتح خزنة الصور") else { return }
+        guard await Biometrics.authenticate(reason: T.unlockReason) else { return }
         let key: SymmetricKey? = await withCheckedContinuation { (continuation: CheckedContinuation<SymmetricKey?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 let keyring = VaultKeyring(store: KeychainKeyStore(),
@@ -925,6 +949,15 @@ final class AppModel: ObservableObject {
             let photos = all.filter { $0.kind == .photo }
             let videos = all.filter { $0.kind == .video }
             let favorites = all.filter { $0.isFavorite }
+            // Every saved album is matched here, once. The Albums tab used to
+            // ask for each album's matches twice inside its body, which is a
+            // full pass over the library per album per render.
+            let albums = self.albumsForReload()
+            var albumMatches: [UUID: [VaultItem]] = [:]
+            albumMatches.reserveCapacity(albums.count)
+            for album in albums {
+                albumMatches[album.id] = album.apply(to: all)
+            }
             DispatchQueue.main.async {
                 guard generation == self.reloadGeneration else { return }
                 self.items = all
@@ -933,6 +966,7 @@ final class AppModel: ObservableObject {
                 self.photoItems = photos
                 self.videoItems = videos
                 self.favoriteItems = favorites
+                self.smartAlbumMatches = albumMatches
                 // One dictionary for every lookup by id, rebuilt here so the
                 // viewer and the grids never scan the whole vault per cell.
                 var byID: [UUID: VaultItem] = [:]
@@ -1017,14 +1051,14 @@ final class AppModel: ObservableObject {
         guard !ids.isEmpty else { return }
         mutate({
             for id in ids { try $0.setFavorite(favorite, id: id) }
-        }, failure: favorite ? "مقدرتش أضيفهم للمفضلة." : "مقدرتش أشيلهم من المفضلة.",
-           success: favorite ? "\(ids.count) اتضافوا للمفضلة." : "\(ids.count) اتشالوا من المفضلة.")
+        }, failure: favorite ? T.favoritesAddFailed : T.favoritesRemoveFailed,
+           success: favorite ? T.favoritesAdded(ids.count) : T.favoritesRemoved(ids.count))
     }
 
     func delete(_ id: UUID) {
         mutate({ try $0.moveToRecentlyDeleted(id: id) },
-               failure: "مقدرتش أحذف الصورة.",
-               success: "اتنقلت لـ«المحذوفة». هتفضل قابلة للرجوع ٣٠ يوم.")
+               failure: T.deleteFailed,
+               success: T.deletedMoved)
     }
 
     /// The whole selection in one background pass and one reload, instead of
@@ -1033,16 +1067,16 @@ final class AppModel: ObservableObject {
         guard !ids.isEmpty else { return }
         mutate({
             for id in ids { try $0.moveToRecentlyDeleted(id: id) }
-        }, failure: "مقدرتش أحذف العناصر المحددة.",
-           success: "\(ids.count) اتنقلوا لـ«المحذوفة».")
+        }, failure: T.deleteSelectionFailed,
+           success: T.movedToDeleted(ids.count))
     }
 
     func restore(_ id: UUID) {
-        mutate({ try $0.restore(id: id) }, failure: "مقدرتش أرجّع الصورة.", success: "رجعت للمكتبة.")
+        mutate({ try $0.restore(id: id) }, failure: T.restoreFailed, success: T.restored)
     }
 
     func purge(_ id: UUID) {
-        mutate({ try $0.purge(id: id) }, failure: "مقدرتش أمسح الصورة نهائي.", success: "اتمسحت نهائيًا.")
+        mutate({ try $0.purge(id: id) }, failure: T.purgeFailed, success: T.purged)
         // Its asset and loader would otherwise outlive the file they read.
         VaultPlaybackRegistry.shared.release(id)
         VideoDurationStore.shared.forget(id)
@@ -1054,8 +1088,8 @@ final class AppModel: ObservableObject {
         guard !ids.isEmpty else { return }
         mutate({
             for id in ids { try $0.purge(id: id) }
-        }, failure: "مقدرتش أمسح كل حاجة نهائي.",
-           success: "المحذوفة اتفضّت.")
+        }, failure: T.purgeAllFailed,
+           success: T.purgeAllDone)
         for id in ids {
             VaultPlaybackRegistry.shared.release(id)
             VideoDurationStore.shared.forget(id)
@@ -1111,6 +1145,10 @@ final class AppModel: ObservableObject {
     /// used to delete the file whenever it went off screen, so a swipe back and
     /// forth decrypted the same video again every time.
     private var playbackFiles: [UUID: URL] = [:]
+    /// Insertion order, so the oldest decrypted copy can go when a fourth film
+    /// is opened. Unbounded, this was every film watched since the last lock.
+    private var playbackOrder: [UUID] = []
+    private static let playbackFileLimit = 3
     private let playbackLock = NSLock()
 
     /// The whole lookup and the export are one critical section. Two callers
@@ -1121,13 +1159,36 @@ final class AppModel: ObservableObject {
         playbackLock.lock()
         defer { playbackLock.unlock() }
         if let known = playbackFiles[item.id], FileManager.default.fileExists(atPath: known.path) {
+            playbackOrder.removeAll { $0 == item.id }
+            playbackOrder.append(item.id)
             return known
         }
         guard let fresh = try? store?.temporaryExport(id: item.id) else { return nil }
         let stale = playbackFiles[item.id]
         playbackFiles[item.id] = fresh
         if let stale, stale != fresh { try? FileManager.default.removeItem(at: stale) }
+        playbackOrder.removeAll { $0 == item.id }
+        playbackOrder.append(item.id)
+        while playbackOrder.count > Self.playbackFileLimit {
+            let oldest = playbackOrder.removeFirst()
+            if let url = playbackFiles.removeValue(forKey: oldest), url != fresh {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
         return fresh
+    }
+
+    /// Writes a length the store had to measure back into the record. No
+    /// reload: the cell already has the number, and the next open reads it
+    /// from the index.
+    private func rememberDuration(_ id: UUID, seconds: Double) {
+        // The store is only read on the main thread; the write itself is I/O.
+        DispatchQueue.main.async {
+            guard let store = self.store else { return }
+            DispatchQueue.global(qos: .utility).async {
+                try? store.setDuration(seconds, id: id)
+            }
+        }
     }
 
     /// Called when the vault closes: the decrypted copies go with it. It never
@@ -1137,6 +1198,7 @@ final class AppModel: ObservableObject {
         guard playbackLock.`try`() else { return }
         let files = playbackFiles
         playbackFiles.removeAll()
+        playbackOrder.removeAll()
         playbackLock.unlock()
         for (_, url) in files { try? FileManager.default.removeItem(at: url) }
     }
@@ -1173,10 +1235,10 @@ final class AppModel: ObservableObject {
         guard let coordinator = coordinator else { return false }
         do {
             try await coordinator.exportToLibrary(id: id)
-            await MainActor.run { self.savedNotice = "اتحفظت في Photos." }
+            await MainActor.run { self.savedNotice = T.savedToPhotos }
             return true
         } catch {
-            await MainActor.run { self.savedNotice = "مقدرتش أحفظها في Photos." }
+            await MainActor.run { self.savedNotice = T.saveToPhotosFailed }
             return false
         }
     }
@@ -1187,11 +1249,11 @@ final class AppModel: ObservableObject {
             do {
                 try await coordinator.exportToLibrary(id: id)
                 await MainActor.run {
-                    self.savedNotice = "اتحفظت في Photos."
+                    self.savedNotice = T.savedToPhotos
                     Theme.Haptics.success()
                 }
             } catch {
-                await MainActor.run { self.errorMessage = "مقدرتش أحفظ العنصر في Photos." }
+                await MainActor.run { self.errorMessage = T.saveItemFailed }
             }
         }
     }
@@ -1201,13 +1263,13 @@ final class AppModel: ObservableObject {
     func handlePickedItems(_ picks: [PhotosPickerItem]) async {
         guard !picks.isEmpty else { return }
         guard let coordinator = coordinator else {
-            await MainActor.run { self.errorMessage = "الخزنة مش مفتوحة، فالصور ماتستوردتش." }
+            await MainActor.run { self.errorMessage = T.vaultNotOpenImport }
             return
         }
         // The + stayed live during an import, so a second run started on top of
         // the first and reset the cancel flag underneath it.
         guard !isBusy else {
-            await MainActor.run { self.noticeMessage = "في استيراد شغال. استنى يخلص أو أوقفه الأول." }
+            await MainActor.run { self.noticeMessage = T.importAlreadyRunning }
             return
         }
         let total = picks.count
@@ -1347,21 +1409,21 @@ final class AppModel: ObservableObject {
             self.cancelRequested = false
             self.reload()
             if imported > 0 {
-                self.noticeMessage = "\(imported) اتضافوا للخزنة."
+                self.noticeMessage = T.importedNotice(imported)
             }
             var problems: [String] = []
             if stoppedByLock {
-                problems.append("الاستيراد اتوقف لما التطبيق اتقفل. \(imported) صورة دخلت والباقي لسه في Photos.")
+                problems.append(T.importStoppedAtLock(imported))
             } else if cancelled {
-                problems.append("الاستيراد اتوقف. اللي دخل قبل كده اتحفظ كله.")
+                problems.append(T.importStopped)
             }
-            if failed > 0 { problems.append("\(failed) ماتقدروش يتستوردوا، والأصل بتاعهم لسه في Photos.") }
+            if failed > 0 { problems.append(T.importFailedNotice(failed)) }
             if unreadable > 0 {
-                problems.append("\(unreadable) الصور مش موجودة على الجهاز نفسه (غالبًا لسه في iCloud). افتح Photos وخليها تتحمّل، وبعدها استوردها تاني.")
+                problems.append(T.importMissingNotice(unreadable))
             }
-            if originalsKept > 0 { problems.append("\(originalsKept) أصل فضل في Photos لأن المكتبة رفضت تمسحه.") }
-            if livePhotos > 0 { problems.append("\(livePhotos) Live Photo فضل في Photos عن قصد: الخزنة بتحتفظ بالصورة، ومسح الأصل بياخد الفيديو معاه.") }
-            if duplicates > 0 { problems.append("\(duplicates) كانوا موجودين في الخزنة قبل كده فاتخطوا.") }
+            if originalsKept > 0 { problems.append(T.originalsKeptNotice(originalsKept)) }
+            if livePhotos > 0 { problems.append(T.livePhotosKept(livePhotos)) }
+            if duplicates > 0 { problems.append(T.duplicatesSkipped(duplicates)) }
             if !problems.isEmpty {
                 self.errorMessage = problems.joined(separator: " ")
             }
@@ -1400,8 +1462,8 @@ final class AppModel: ObservableObject {
         await MainActor.run {
             self.isBusy = false
             self.exportProgress = nil
-            self.noticeMessage = "\(saved) من \(all.count) اتحفظوا في Photos."
-            self.settingsResult = "\(saved) من \(all.count) اتحفظوا في Photos."
+            self.noticeMessage = T.exportedToPhotos(saved, all.count)
+            self.settingsResult = T.exportedToPhotos(saved, all.count)
             Theme.Haptics.success()
         }
     }
@@ -1840,8 +1902,10 @@ extension AppModel {
         }
     }
 
+    /// Straight out of the map the reload built. The fallback is for the one
+    /// moment before the first reload finishes.
     func items(in album: SmartAlbum) -> [VaultItem] {
-        album.apply(to: items)
+        smartAlbumMatches[album.id] ?? album.apply(to: items)
     }
 
     /// Walks every item, unwraps its key and authenticates it. Runs only when
@@ -1889,7 +1953,12 @@ extension AppModel {
         guard let queue = importQueue, let coordinator else { return }
         let pending = queue.remaining()
         guard !pending.isEmpty else { return }
-        await MainActor.run { self.resumingCount = pending.count }
+        await MainActor.run {
+            self.resumingCount = pending.count
+            // The queue used to resume silently, so a lock mid-import looked
+            // like the photos were simply lost.
+            self.noticeMessage = T.resumingImport
+        }
         for entry in pending {
             if Task.isCancelled { break }
             do {

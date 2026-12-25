@@ -48,7 +48,7 @@ enum Theme {
 
     // Champagne gold, used as a thin accent only: selection, favourites, the
     // lock ring. Darker in the light theme so it still passes contrast on paper.
-    static let accent = dynamic(0x8F6B2A, 0xD9BC85)
+    static let accent = dynamic(0x876325, 0xD9BC85)
     static let accentBright = dynamic(0xB08B3F, 0xEBD3A3)
     static let accentWash = dynamic(0x8F6B2A, 0xD9BC85, lightAlpha: 0.12, darkAlpha: 0.16)
     static let accentHairline = dynamic(0x8F6B2A, 0xD9BC85, lightAlpha: 0.45, darkAlpha: 0.40)

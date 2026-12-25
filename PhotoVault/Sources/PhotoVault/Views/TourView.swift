@@ -62,7 +62,8 @@ struct TourView: View {
                 }
                 .font(Theme.Text.label)
                 .foregroundStyle(Theme.accent)
-                .frame(minHeight: 36)
+                .padding(.vertical, Theme.Space.xs)
+                .frame(minHeight: 44)
             }
 
             HStack(spacing: Theme.Space.s) {

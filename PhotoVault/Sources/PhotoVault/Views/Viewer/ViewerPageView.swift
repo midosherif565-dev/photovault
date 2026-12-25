@@ -128,6 +128,8 @@ final class ViewerPageView: UIView, ViewerPage {
         indicator.tintColor = .white
         indicator.alpha = 0
         indicator.isUserInteractionEnabled = false
+        indicator.isAccessibilityElement = true
+        indicator.accessibilityLabel = T.preparingVideo
         addSubview(indicator)
 
         seekBadge.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -272,6 +274,8 @@ final class ViewerPageView: UIView, ViewerPage {
         failureLabel.text = T.couldNotOpen
         failureLabel.isHidden = true
         indicator.alpha = 0
+        imageView.isAccessibilityElement = false
+        posterView.isAccessibilityElement = false
         item = nil
         pageIndex = -1
         installedKind = nil
@@ -287,6 +291,11 @@ final class ViewerPageView: UIView, ViewerPage {
 
     private func showPhoto(item: VaultItem, box: CGSize) {
         accessibilityLabel = item.originalFilename
+        // The picture was silent: the page announced a filename and nothing
+        // described the image underneath it.
+        imageView.isAccessibilityElement = true
+        imageView.accessibilityLabel = T.photoPageLabel
+        posterView.isAccessibilityElement = false
         if let decoded = ViewerImageStore.shared.cachedImage(for: item, box: box) {
             imageView.image = decoded
             return
@@ -312,6 +321,9 @@ final class ViewerPageView: UIView, ViewerPage {
 
     private func showVideo(item: VaultItem, box: CGSize) {
         accessibilityLabel = T.videoPageLabel
+        posterView.isAccessibilityElement = true
+        posterView.accessibilityLabel = T.videoPageLabel
+        imageView.isAccessibilityElement = false
         // A page that comes back for another film must not still offer the
         // replay arrow of the one before it.
         replayButton.isHidden = true

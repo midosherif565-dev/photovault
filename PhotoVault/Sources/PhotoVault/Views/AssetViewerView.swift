@@ -148,6 +148,9 @@ struct AssetViewerView: View {
                 chrome
                     .opacity(chromeVisible ? 1 : 0)
                     .allowsHitTesting(chromeVisible)
+                    // Faded out is not gone: the buttons were still in the
+                    // VoiceOver tree while he could not see or tap them.
+                    .accessibilityHidden(!chromeVisible)
                     .scaleEffect(1 - 0.45 * dismissProgress, anchor: .center)
             }
             .frame(width: size.width, height: size.height)
@@ -273,6 +276,7 @@ struct AssetViewerView: View {
                 } label: {
                     chromeButton(symbol: "xmark")
                 }
+                .accessibilityLabel(T.close)
                 Spacer(minLength: 0)
 
                 Button {
@@ -446,8 +450,10 @@ struct AssetViewerView: View {
             // The circle is 38 and the touch target is 44: the background goes
             // on the small frame and the padding around it makes the target.
             .frame(width: 38, height: 38)
-            .background(Circle().fill(Color.white.opacity(0.10)))
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.6))
+            // White on a 10% white disc was 1:1 against a bright photo. A dark
+            // disc under it keeps the symbol readable on anything.
+            .background(Circle().fill(Color.black.opacity(0.35)))
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.6))
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }

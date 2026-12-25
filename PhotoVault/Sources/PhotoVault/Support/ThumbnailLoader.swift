@@ -21,6 +21,11 @@ final class ThumbnailLoader {
     private let prefetchQueue: OperationQueue
     private var waiters: [UUID: [(UIImage?) -> Void]] = [:]
     private let mutex = NSLock()
+    /// The ids the grid wants right now. A prefetch operation checks this
+    /// before it decrypts anything, so a fast scroll does not leave thousands
+    /// of decodes running behind it, and a lock leaves none running at all.
+    private var wanted: Set<UUID> = []
+    private let wantedLock = NSLock()
 
     var provider: ((UUID) -> Data?)?
 
@@ -43,16 +48,35 @@ final class ThumbnailLoader {
     /// map, so a cell that arrives while its prefetch is running waits on the
     /// same decode instead of starting a second one.
     func prefetch(_ ids: [UUID]) {
+        wantedLock.lock()
+        wanted = Set(ids)
+        wantedLock.unlock()
+        // Whatever was queued for the window the finger has already left is
+        // no longer wanted; the queue was never cancelled before.
+        prefetchQueue.cancelAllOperations()
         let missing = ids.filter { cached($0) == nil }
         guard !missing.isEmpty else { return }
         for id in missing {
             prefetchQueue.addOperation { [weak self] in
-                self?.load(id) { _ in }
+                guard let self, self.isWanted(id) else { return }
+                self.load(id) { _ in }
             }
         }
     }
 
+    private func isWanted(_ id: UUID) -> Bool {
+        wantedLock.lock()
+        defer { wantedLock.unlock() }
+        return wanted.contains(id)
+    }
+
+    /// Drops every queued prefetch. Called when the window changes (through
+    /// prefetch itself) and when the vault locks, so nothing keeps decrypting
+    /// behind the lock screen.
     func cancelPrefetch() {
+        wantedLock.lock()
+        wanted.removeAll()
+        wantedLock.unlock()
         prefetchQueue.cancelAllOperations()
     }
 

@@ -118,11 +118,25 @@ struct RootView: View {
                     EmptyState(symbol: "lock.slash",
                                title: T.startupTitle,
                                message: T.startupHint)
-                    Text(failure)
+                    // The raw error used to be the headline under an Arabic
+                    // title. Lead in Arabic; keep the exact text, behind a
+                    // disclosure, for when it needs reading out.
+                    Text(T.startupLead)
                         .font(Theme.Text.callout)
                         .foregroundStyle(Theme.inkSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Theme.Space.xl)
+                    DisclosureGroup(T.startupDetail) {
+                        Text(failure)
+                            .font(Theme.Text.caption)
+                            .foregroundStyle(Theme.inkTertiary)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, Theme.Space.xs)
+                    }
+                    .font(Theme.Text.caption)
+                    .foregroundStyle(Theme.inkSecondary)
+                    .padding(.horizontal, Theme.Space.xl)
 
                     Button {
                         model.clearStartupFailure()

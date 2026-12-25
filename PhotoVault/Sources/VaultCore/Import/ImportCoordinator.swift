@@ -101,6 +101,7 @@ public final class ImportCoordinator {
         var width = 0
         var height = 0
         var thumbnail: Data?
+        var duration: Double?
 
         switch request.kind {
         case .photo:
@@ -118,6 +119,7 @@ public final class ImportCoordinator {
             width = info.pixelWidth
             height = info.pixelHeight
             thumbnail = info.poster
+            duration = info.duration
             if request.capturedAt == nil {
                 capturedAt = info.creationDate ?? Date()
             }
@@ -134,7 +136,8 @@ public final class ImportCoordinator {
                                         pixelWidth: width,
                                         pixelHeight: height,
                                         thumbnail: thumbnail,
-                                        sourceIdentifier: request.libraryIdentifier)
+                                        sourceIdentifier: request.libraryIdentifier,
+                                        duration: duration)
 
         guard settings.deleteOriginalsAfterImport,
               let identifier = request.libraryIdentifier,

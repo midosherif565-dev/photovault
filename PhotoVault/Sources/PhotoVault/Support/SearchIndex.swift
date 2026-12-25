@@ -105,9 +105,18 @@ enum SearchIndex {
                 out.append(scalar)
             }
         }
-        return String(out)
+        let words = String(out)
             .lowercased()
             .split(whereSeparator: { $0.isWhitespace })
-            .joined(separator: " ")
+            .map { word -> Substring in
+                // "المفضلة" in the hint matched nothing because the index
+                // holds "مفضلة". Both sides lose the article, so the match is
+                // still exact.
+                if word.count > 3, word.hasPrefix("ال") {
+                    return word.dropFirst(2)
+                }
+                return word
+            }
+        return words.joined(separator: " ")
     }
 }
