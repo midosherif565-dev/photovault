@@ -44,17 +44,6 @@ struct AssetViewerView: View {
         let url: URL
     }
 
-    /// The film handed to the system player, and the moment before it opens
-    /// while the file is being decrypted.
-    @State private var playback: Playback?
-    @State private var preparingPlayback = false
-    @State private var playbackFailed = false
-
-    private struct Playback: Identifiable {
-        let id = UUID()
-        let url: URL
-    }
-
     // Zoom and pan belong to the viewer, not to the page: only one page is on
     // screen at a time and the gestures that drive them sit on the container
     // around it, so the transform has to live at that same level.
@@ -166,21 +155,27 @@ struct AssetViewerView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .frame(width: size.width, height: size.height)
-                // The pager turns every page, video pages included: a video's
-                // page is its poster and a button now, and the film plays in
-                // the system player rather than over the pager.
+                // The player owns every touch over a video page, so the pager
+                // must not turn underneath it: that page's swipes come from
+                // the player's own recognizers and call advance/dismiss.
+                .disabled(current.kind == .video)
                 .offset(y: dismissOffset)
                 // Simultaneous, so the pager still gets the drag. It only acts
                 // on a clearly vertical pull.
                 .simultaneousGesture(dismissDrag(in: size))
 
-                // A video's page is its poster and one button. The film plays
-                // in the system player, full screen, and the viewer is exactly
-                // where it was when the player closes. Only the button takes
-                // the touch: the rest of the page still belongs to the pager
-                // and to the pull that closes the viewer.
+                // The film fills the page and starts by itself. It sits in the
+                // stack rather than inside the pager: a player inside a
+                // scrolling pager is a player whose gestures fight the pager's,
+                // so the page's swipes come from the player's own recognizers.
                 if current.kind == .video {
-                    playButton
+                    VideoPage(model: model,
+                              item: current,
+                              onStep: { forward in advance(forward: forward) },
+                              onDismiss: { dismiss() })
+                        .frame(width: size.width, height: size.height)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(true)
                         .id(current.id)
                 }
 
@@ -307,33 +302,6 @@ struct AssetViewerView: View {
             Button(T.ok) { shareFailed = false }
         } message: {
             Text(T.shareFailed)
-        }
-        // The film, in Apple's player, with its own transport and its own
-        // zoom. Built when it opens and torn down when it closes.
-        .fullScreenCover(item: $playback, onDismiss: {
-            // A dismissal that did not come from our own button (the system's
-            // Done, a system gesture) leaves the item set, and the cover would
-            // come straight back.
-            playback = nil
-        }) { request in
-            ZStack {
-                Theme.viewer.ignoresSafeArea()
-                SystemPlayerScreen(url: request.url)
-                    .ignoresSafeArea()
-                playerClose
-            }
-            .preferredColorScheme(.dark)
-            .overlay {
-                if scenePhase != .active || captured {
-                    PrivacyScrimView(captured: captured)
-                        .ignoresSafeArea()
-                }
-            }
-        }
-        .alert(T.errorTitle, isPresented: $playbackFailed) {
-            Button(T.ok) { playbackFailed = false }
-        } message: {
-            Text(T.couldNotOpen)
         }
         .confirmationDialog(T.purgeForeverTitle,
                             isPresented: $confirmPurgeCurrent,
@@ -817,78 +785,14 @@ struct AssetViewerView: View {
         return CGSize(width: size.width, height: size.width / aspect)
     }
 
-    /// The video page's one control. The poster behind it is already drawn by
-    /// the pager, so this is the whole of the video page.
-    private var playButton: some View {
-        Button {
-            Theme.Haptics.tap()
-            startPlayback()
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(.ultraThinMaterial)
-                    .frame(width: 76, height: 76)
-                if preparingPlayback {
-                    ProgressView()
-                        .tint(Theme.onViewer)
-                } else {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(Theme.onViewer)
-                        // The triangle reads off centre in a circle without it.
-                        .offset(x: 2)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(preparingPlayback)
-        .accessibilityLabel(T.playVideo)
-    }
-
-    /// The system player's own Done button only appears when the player
-    /// presents itself, and this one is inside our cover, so the way out is
-    /// ours. It sits in the trailing corner, the one the system's own controls
-    /// leave free.
-    private var playerClose: some View {
-        VStack {
-            HStack {
-                Spacer(minLength: 0)
-                Button {
-                    playback = nil
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.onViewer)
-                        .frame(width: 34, height: 34)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
-                .accessibilityLabel(T.close)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Theme.Space.m)
-        .padding(.top, Theme.Space.s)
-    }
-
-    /// A film has to be decrypted to a file before it can play, so the button
-    /// says it is working and the player opens the moment the file is there.
-    private func startPlayback() {
-        guard !preparingPlayback else { return }
-        let item = current
-        guard item.kind == .video else { return }
-        preparingPlayback = true
-        let model = self.model
-        Task {
-            let url = await Task.detached(priority: .userInitiated) {
-                model.playbackURL(for: item)
-            }.value
-            preparingPlayback = false
-            guard let url else {
-                playbackFailed = true
-                return
-            }
-            playback = Playback(url: url)
-        }
+    /// Used by the player's own swipes: the pager cannot turn a page that is a
+    /// video, because the player owns every touch over it.
+    private func advance(forward: Bool) {
+        guard let index = pages.firstIndex(where: { $0.id == currentID }) else { return }
+        let next = forward ? index + 1 : index - 1
+        guard pages.indices.contains(next) else { return }
+        withAnimation(Theme.Motion.settle) { currentID = pages[next].id }
+        Theme.Haptics.tap()
     }
 
     private func deleteCurrent() {
