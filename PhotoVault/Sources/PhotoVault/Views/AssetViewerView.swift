@@ -20,6 +20,7 @@ struct AssetViewerView: View {
     @State private var committedScale: CGFloat = 1
     @State private var pan: CGSize = .zero
     @State private var committedPan: CGSize = .zero
+    @State private var confirmDelete = false
 
     init(model: AppModel, startItem: VaultItem, items: [VaultItem]) {
         self._model = ObservedObject(wrappedValue: model)
@@ -344,7 +345,6 @@ struct VideoPage: View {
     let item: VaultItem
 
     @State private var url: URL?
-    @State private var confirmDelete = false
 
     var body: some View {
         Group {

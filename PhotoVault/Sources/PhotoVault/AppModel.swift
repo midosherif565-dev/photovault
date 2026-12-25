@@ -571,7 +571,7 @@ final class AppModel: ObservableObject {
                 try await coordinator.exportToLibrary(id: id)
                 await MainActor.run {
                     self.savedNotice = "اتحفظت في Photos."
-                    Haptics.success()
+                    Theme.Haptics.success()
                 }
             } catch {
                 await MainActor.run { self.errorMessage = "مقدرتش أحفظ العنصر في Photos." }
@@ -664,7 +664,7 @@ final class AppModel: ObservableObject {
         await MainActor.run {
             self.isBusy = false
             self.noticeMessage = "\(saved) من \(all.count) اتحفظوا في Photos."
-            Haptics.success()
+            Theme.Haptics.success()
         }
     }
 
@@ -686,8 +686,9 @@ final class AppModel: ObservableObject {
 
         let envelope: WrappedKeyEnvelope? = await withCheckedContinuation { (continuation: CheckedContinuation<WrappedKeyEnvelope?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
-                let keyring = VaultKeyring(store: KeychainKeyStore(), wrapped: KeychainWrappedKeyStore())
-                continuation.resume(returning: (try? KeychainWrappedKeyStore().loadEnvelope()) ?? (try? keyring.hasWrappedKey()).map { _ in nil })
+                let store = KeychainWrappedKeyStore()
+                let loaded: WrappedKeyEnvelope? = (try? store.loadEnvelope()) ?? nil
+                continuation.resume(returning: loaded)
             }
         }
 
