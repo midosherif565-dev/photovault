@@ -50,7 +50,7 @@ struct PasscodePad: View {
         }
         .frame(height: 20)
         .accessibilityElement()
-        .accessibilityLabel("\(count) من \(length) أرقام")
+        .accessibilityLabel(T.digitsProgress(count, length))
     }
 
     private var keypad: some View {
@@ -96,7 +96,7 @@ struct PasscodePad: View {
             }
             .buttonStyle(PressableStyle(scale: 0.9))
             .disabled(!isEnabled)
-            .accessibilityLabel("امسح رقم")
+            .accessibilityLabel(T.deleteDigit)
         } else {
             Button {
                 Theme.Haptics.tap()

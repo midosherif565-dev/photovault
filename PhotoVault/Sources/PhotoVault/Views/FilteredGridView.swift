@@ -1,9 +1,16 @@
 import SwiftUI
 import VaultCore
 
+/// Which slice of the vault an album shows. Resolved live from the model, so
+/// favouriting or deleting an item inside the album is reflected at once
+/// instead of leaving a stale snapshot behind.
+enum AlbumFilter: Equatable {
+    case photos, videos, favorites
+}
+
 struct FilteredGridView: View {
     @ObservedObject var model: AppModel
-    let items: [VaultItem]
+    let filter: AlbumFilter
     let title: String
 
     @State private var viewing: VaultItem?
@@ -11,6 +18,14 @@ struct FilteredGridView: View {
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
                                        count: 3)
+
+    private var items: [VaultItem] {
+        switch filter {
+        case .photos: return model.photoItems
+        case .videos: return model.videoItems
+        case .favorites: return model.favoriteItems
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -28,6 +43,24 @@ struct FilteredGridView: View {
                         }
                         .buttonStyle(PressableStyle(scale: 0.97))
                         .matchedTransitionSource(id: item.id, in: zoom)
+                        .contextMenu {
+                            Button {
+                                model.toggleFavorite(item.id)
+                            } label: {
+                                Label(item.isFavorite ? T.unfavorite : T.favorite,
+                                      systemImage: item.isFavorite ? "heart.slash" : "heart.fill")
+                            }
+                            Button {
+                                viewing = item
+                            } label: {
+                                Label(T.openItem, systemImage: "eye")
+                            }
+                            Button(role: .destructive) {
+                                model.delete(item.id)
+                            } label: {
+                                Label(T.delete, systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .padding(.bottom, Theme.Space.bottomBarInset)

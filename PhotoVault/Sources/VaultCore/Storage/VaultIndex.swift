@@ -29,6 +29,7 @@ public final class VaultIndex {
         case unsupportedVersion(Int)
         case unreadable
         case readOnly
+        case closed
     }
 
     public static let formatVersion = 2
@@ -58,6 +59,8 @@ public final class VaultIndex {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var appendHandle: FileHandle?
+    /// Set by close(): no append may reopen the handle afterwards.
+    private var isClosed = false
     private var appendsSinceCompaction = 0
     /// False once the live file is known to be damaged, so folding never
     /// overwrites the copy taken before the last clean fold.
@@ -157,6 +160,7 @@ public final class VaultIndex {
     public func close() {
         try? appendHandle?.close()
         appendHandle = nil
+        isClosed = true
     }
 
     deinit {
@@ -166,6 +170,7 @@ public final class VaultIndex {
     /// Folds the journal into one line per item. Called on its own every 512
     /// changes, after a recovery, and before a backup.
     public func compact() throws {
+        guard !isClosed else { throw IndexError.closed }
         guard !isReadOnly else { throw IndexError.readOnly }
         try? appendHandle?.close()
         appendHandle = nil
@@ -300,6 +305,9 @@ public final class VaultIndex {
     }
 
     private func append(_ entry: Entry) throws {
+        // The handle was reopened after close, which is how a write landed on a
+        // journal another index had already taken over.
+        guard !isClosed else { throw IndexError.closed }
         var payload = try encodeEntry(entry)
         payload.append(0x0A)
         let handle = try writableHandle()

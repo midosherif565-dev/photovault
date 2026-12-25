@@ -91,7 +91,7 @@ struct PasscodeSetupView: View {
     }
 
     private var messageLine: some View {
-        Text(busy ? "بنحفظ الباسكود…" : (message ?? " "))
+        Text(busy ? T.savingPasscode : (message ?? " "))
             .font(Theme.Text.footnote)
             .foregroundStyle(busy ? Theme.inkSecondary : Theme.danger)
             .multilineTextAlignment(.center)
@@ -117,9 +117,23 @@ struct PasscodeSetupView: View {
     private func advance() {
         guard !busy else { return }
         if !confirming {
+            // Refused here, with a reason, before the second step: a pattern
+            // like 12345678 is a valid code the core would accept, and asking
+            // for it twice only made it feel chosen.
+            if PasscodeRule.isBlockedPattern(entry) {
+                // The dots stayed full under the message, so the pad looked
+                // like it was still waiting for the same eight digits.
+                entry = ""
+                message = T.passcodeTooObvious
+                AccessibilityNotification.Announcement(T.passcodeTooObvious).post()
+                Theme.Haptics.failure()
+                withAnimation(.linear(duration: 0.42)) { attempts += 1 }
+                return
+            }
             first = entry
+            let strength = PasscodeRule.evaluate(entry)
             entry = ""
-            message = nil
+            message = strength < .fair ? T.passcodeWeakHint : nil
             confirming = true
             Theme.Haptics.tap()
             return

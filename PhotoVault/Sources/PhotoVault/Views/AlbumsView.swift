@@ -19,7 +19,7 @@ struct AlbumsView: View {
             LazyVGrid(columns: Self.columns, spacing: Theme.Space.s) {
                 NavigationLink {
                     FilteredGridView(model: model,
-                                     items: model.photoItems,
+                                     filter: .photos,
                                      title: T.photos)
                 } label: {
                     AlbumCard(model: model, title: T.photos,
@@ -31,7 +31,7 @@ struct AlbumsView: View {
 
                 NavigationLink {
                     FilteredGridView(model: model,
-                                     items: model.videoItems,
+                                     filter: .videos,
                                      title: T.videos)
                 } label: {
                     AlbumCard(model: model, title: T.videos,
@@ -43,7 +43,7 @@ struct AlbumsView: View {
 
                 NavigationLink {
                     FilteredGridView(model: model,
-                                     items: model.favoriteItems,
+                                     filter: .favorites,
                                      title: T.favorites)
                 } label: {
                     AlbumCard(model: model, title: T.favorites,
@@ -67,7 +67,7 @@ struct AlbumsView: View {
             }
             .padding(.horizontal, Theme.Space.m)
             .padding(.top, Theme.Space.xs)
-            .padding(.bottom, 116)
+            .padding(.bottom, Theme.Space.bottomBarInset)
         }
         .scrollIndicators(.hidden)
         .navigationTitle(T.albums)
@@ -78,7 +78,7 @@ struct AlbumsView: View {
                 CircleIconButton(symbol: "gearshape", size: 34) {
                     showSettings = true
                 }
-                .accessibilityLabel(T.settings)
+                .accessibilityLabel(T.settingsHint)
             }
         }
         .sheet(isPresented: $showSettings) {

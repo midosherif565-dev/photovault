@@ -69,6 +69,7 @@ public final class VaultStore {
                            pixelHeight: Int = 0,
                            thumbnail: Data? = nil,
                            sourceIdentifier: String? = nil) throws -> VaultItem {
+        try ensureOpen()
         let attributes = try? fileManager.attributesOfItem(atPath: sourceURL.path)
         let byteSize = (attributes?[.size] as? NSNumber)?.intValue ?? 0
         guard byteSize > 0 else { throw StoreError.emptyMedia }
@@ -148,6 +149,7 @@ public final class VaultStore {
                             pixelHeight: Int = 0,
                             thumbnail: Data? = nil,
                             sourceIdentifier: String? = nil) throws -> VaultItem {
+        try ensureOpen()
         guard !data.isEmpty else { throw StoreError.emptyMedia }
 
         let identifier = UUID()
@@ -364,7 +366,7 @@ public final class VaultStore {
     // MARK: - Change
 
     public func setFavorite(_ isFavorite: Bool, id: UUID) throws {
-        try withIndexLock {
+        try withOpenIndex {
             guard var item = index.item(withID: id) else { throw StoreError.itemNotFound }
             item.isFavorite = isFavorite
             try index.update(item)
@@ -372,7 +374,7 @@ public final class VaultStore {
     }
 
     public func moveToRecentlyDeleted(id: UUID) throws {
-        try withIndexLock {
+        try withOpenIndex {
             guard var item = index.item(withID: id) else { throw StoreError.itemNotFound }
             if item.deletedAt == nil {
                 item.deletedAt = now()
@@ -382,7 +384,7 @@ public final class VaultStore {
     }
 
     public func restore(id: UUID) throws {
-        try withIndexLock {
+        try withOpenIndex {
             guard var item = index.item(withID: id) else { throw StoreError.itemNotFound }
             guard item.deletedAt != nil else { throw StoreError.notInRecentlyDeleted }
             item.deletedAt = nil
@@ -394,6 +396,7 @@ public final class VaultStore {
     /// that outlives its file is a photo that opens into an error, while a file
     /// that outlives its record is just bytes the next open sweeps away.
     public func purge(id: UUID) throws {
+        try ensureOpen()
         let item: VaultItem? = withIndexLock { index.item(withID: id) }
         guard let found = item else { throw StoreError.itemNotFound }
 

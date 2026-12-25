@@ -125,7 +125,7 @@ struct LockView: View {
             if checking || model.isOpening {
                 HStack(spacing: Theme.Space.s) {
                     ProgressView().controlSize(.small)
-                    Text(checking ? "بنتحقق…" : "بفتح بالبصمة…")
+                    Text(checking ? T.checkingPasscode : T.biometricsOpening(model.biometricsKind))
                         .font(Theme.Text.footnote)
                         .foregroundStyle(Theme.inkSecondary)
                 }
@@ -161,7 +161,7 @@ struct LockView: View {
         Button {
             showForgot = true
         } label: {
-            Text("نسيت الباسكود؟")
+            Text(T.forgotPasscode)
                 .font(Theme.Text.footnote)
                 .foregroundStyle(Theme.inkSecondary)
                 .padding(.vertical, 8)
@@ -169,13 +169,13 @@ struct LockView: View {
         .buttonStyle(.plain)
         .resetVaultConfirm(
             isPresented: $showForgot,
-            message: "مفيش طريقة نرجّع الباسكود أو نفتح الصور من غيره. لو نسيته، تبدأ من جديد: الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned ومش هتتمسح."
+            message: T.forgotMessage
         ) {
             Task {
                 do {
                     try await model.abandonVault()
                 } catch {
-                    message = "مقدرتش أمسح الخزنة. جرّب تاني."
+                    message = T.resetFailed
                 }
             }
         }
@@ -191,7 +191,7 @@ struct LockView: View {
                 HStack(spacing: Theme.Space.xs) {
                     Image(systemName: "faceid")
                         .font(.system(size: 16, weight: .regular))
-                    Text(T.unlockWithFaceID)
+                    Text(T.biometricsTitle(model.biometricsKind))
                         .font(Theme.Text.label)
                 }
                 .foregroundStyle(Theme.accent)
@@ -245,7 +245,7 @@ struct LockView: View {
                 lockoutUntil = until
                 now = Date()
                 message = nil
-                AccessibilityNotification.Announcement("الكيباد اتقفل. جرّب تاني بعد شوية، أو استخدم Face ID.").post()
+                AccessibilityNotification.Announcement(T.keypadClosedHint).post()
                 reject()
             case .notConfigured:
                 message = T.notConfigured

@@ -20,12 +20,23 @@ struct AssetViewerView: View {
     @State private var currentID: UUID
     @State private var chromeVisible = true
     @State private var confirmDelete = false
+    @State private var confirmPurgeCurrent = false
     /// What the save button is doing. The viewer is a full screen cover, so the
     /// library's notice bar and alert are both behind it: without this the
     /// button was silent on success and on failure.
     @State private var exportState: ExportState = .idle
 
     private enum ExportState: Equatable { case idle, working, saved, failed }
+
+    /// A decrypted copy handed to the system share sheet, and the warning
+    /// shown when that copy could not be made.
+    @State private var shareItem: SharePayload?
+    @State private var shareFailed = false
+
+    private struct SharePayload: Identifiable {
+        let id = UUID()
+        let url: URL
+    }
 
     // Zoom and pan belong to the viewer, not to the page: only one page is on
     // screen at a time and the gestures that drive them sit on the container
@@ -60,14 +71,27 @@ struct AssetViewerView: View {
     /// The order the swipe follows. Items deleted while the viewer is open
     /// drop out of it, so a swipe can never land on something already gone.
     private var pages: [VaultItem] {
-        let live = Set(model.items.map { $0.id })
-        let kept = items.filter { live.contains($0.id) }
-        if kept.isEmpty { return model.items.isEmpty ? [startItem] : model.items }
+        // The viewer is opened on the library, on a filtered album, and on
+        // Recently Deleted. The valid set follows the context it was opened
+        // in: a deleted item opened from المحذوفة must page through the
+        // deleted items, not jump into the library.
+        let valid: Set<UUID> = startItem.deletedAt != nil
+            ? Set(model.deletedItems.map { $0.id })
+            : Set(model.items.map { $0.id })
+        let kept = items.filter { valid.contains($0.id) }
+        if kept.isEmpty { return [startItem] }
         return kept
     }
 
     private var current: VaultItem {
         model.item(withID: currentID) ?? pages.first(where: { $0.id == currentID }) ?? startItem
+    }
+
+    /// The page on screen, and the two either side of it.
+    private func isNearCurrent(_ item: VaultItem) -> Bool {
+        guard let index = pages.firstIndex(where: { $0.id == currentID }),
+              let mine = pages.firstIndex(where: { $0.id == item.id }) else { return false }
+        return abs(mine - index) <= 1
     }
 
     private var position: Int {
@@ -88,9 +112,18 @@ struct AssetViewerView: View {
                 // before this is what made a swipe feel wrong.
                 TabView(selection: $currentID) {
                     ForEach(pages) { item in
-                        pageContent(for: item, isCurrent: item.id == currentID, in: size)
-                            .frame(width: size.width, height: size.height)
-                            .tag(item.id)
+                        Group {
+                            if isNearCurrent(item) {
+                                pageContent(for: item, isCurrent: item.id == currentID, in: size)
+                            } else {
+                                // TabView lays its pages out. Without this,
+                                // opening the viewer on a library of two hundred
+                                // photos asked for two hundred pictures at once.
+                                Color.clear
+                            }
+                        }
+                        .frame(width: size.width, height: size.height)
+                        .tag(item.id)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -128,9 +161,12 @@ struct AssetViewerView: View {
                         .contentShape(Rectangle())
                         .gesture(panGesture(in: size))
                         .simultaneousGesture(pinchGesture(in: size))
-                        .onTapGesture(count: 2) {
-                            withAnimation(Theme.Motion.settle) { zoom = ZoomState() }
-                        }
+                        .gesture(
+                            SpatialTapGesture(count: 2)
+                                .onEnded { _ in
+                                    withAnimation(Theme.Motion.settle) { zoom = ZoomState() }
+                                }
+                        )
                 }
 
                 chrome
@@ -194,6 +230,27 @@ struct AssetViewerView: View {
             if phase != .active { decoded.removeAll() }
         }
         .onDisappear { decoded.removeAll() }
+        .sheet(item: $shareItem) { payload in
+            ShareSheet(items: [payload.url])
+        }
+        .alert(T.share, isPresented: $shareFailed) {
+            Button(T.ok) { shareFailed = false }
+        } message: {
+            Text(T.shareFailed)
+        }
+        .confirmationDialog(T.purgeForeverTitle,
+                            isPresented: $confirmPurgeCurrent,
+                            titleVisibility: .visible) {
+            Button(T.deleteForever, role: .destructive) {
+                let id = current.id
+                model.purge(id)
+                Theme.Haptics.warning()
+                dismiss()
+            }
+            Button(T.cancel, role: .cancel) {}
+        } message: {
+            Text(T.purgeForeverBody)
+        }
     }
 
     private var backdropOpacity: Double {
@@ -239,11 +296,12 @@ struct AssetViewerView: View {
             // Simultaneous: a pinch and a double tap are not a page turn, and
             // the pager keeps its own drag.
             .simultaneousGesture(pinchGesture(in: size))
-            .onTapGesture(count: 2) {
-                withAnimation(Theme.Motion.settle) {
-                    toggleZoom(at: CGPoint(x: 0.5, y: 0.5), in: size)
-                }
-            }
+            .gesture(
+                SpatialTapGesture(count: 2)
+                    .onEnded { value in
+                        toggleZoom(at: value.location, in: size)
+                    }
+            )
             .onTapGesture(count: 1) {
                 withAnimation(Theme.Motion.soft) { chromeVisible.toggle() }
             }
@@ -305,7 +363,7 @@ struct AssetViewerView: View {
                     chromeButton(symbol: shownFavorite ? "heart.fill" : "heart",
                                  tint: shownFavorite ? Theme.accentBright : Theme.onViewer)
                 }
-                .accessibilityLabel(shownFavorite ? "شيل من المفضلة" : "ضيف للمفضلة")
+                .accessibilityLabel(shownFavorite ? T.unfavorite : T.addFavorite)
                 Button {
                     guard exportState != .working else { return }
                     let id = current.id
@@ -324,7 +382,24 @@ struct AssetViewerView: View {
                                  tint: exportState == .failed ? Theme.danger : Theme.onViewer)
                 }
                 .disabled(exportState == .working)
-                .accessibilityLabel(exportState == .saved ? "اتحفظت في Photos" : "احفظ في Photos")
+                .accessibilityLabel(exportState == .saved ? T.savedToPhotos : T.saveToPhotos)
+                Button {
+                    Theme.Haptics.tap()
+                    let item = current
+                    Task.detached(priority: .userInitiated) {
+                        let url = model.shareURL(for: item)
+                        await MainActor.run {
+                            if let url {
+                                shareItem = SharePayload(url: url)
+                            } else {
+                                shareFailed = true
+                            }
+                        }
+                    }
+                } label: {
+                    chromeButton(symbol: "square.and.arrow.up")
+                }
+                .accessibilityLabel(T.share)
                 if current.deletedAt != nil {
                     // Tapping a photo in Recently Deleted used to open a
                     // question, never the photo. It opens here now, and the
@@ -336,21 +411,27 @@ struct AssetViewerView: View {
                     } label: {
                         chromeButton(symbol: "arrow.uturn.backward")
                     }
-                    .accessibilityLabel("رجّع الصورة")
+                    .accessibilityLabel(T.restoreItem)
+                    Button(role: .destructive) {
+                        confirmPurgeCurrent = true
+                    } label: {
+                        chromeButton(symbol: "trash.fill", tint: Theme.danger)
+                    }
+                    .accessibilityLabel(T.deleteForever)
                 } else {
                 Button {
                     confirmDelete = true
                 } label: {
                     chromeButton(symbol: "trash")
                 }
-                .accessibilityLabel("احذف")
-                .confirmationDialog("تحذف العنصر ده؟",
+                .accessibilityLabel(T.deleteThis)
+                .confirmationDialog(T.deleteQuestion,
                                     isPresented: $confirmDelete,
                                     titleVisibility: .visible) {
-                    Button("احذف", role: .destructive) { deleteCurrent() }
-                    Button("إلغاء", role: .cancel) {}
+                    Button(T.delete, role: .destructive) { deleteCurrent() }
+                    Button(T.cancel, role: .cancel) {}
                 } message: {
-                    Text("هيروح لـ«المحذوفة» ويفضل قابل للرجوع ٣٠ يوم.")
+                    Text(T.deleteMovedNote)
                 }
                 }
             }
@@ -718,7 +799,13 @@ struct PhotoPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: "\(item.id)-\(isCurrent)") {
-            guard isCurrent, image == nil, cachedImage == nil, !failed else { return }
+            guard isCurrent, !failed else { return }
+            if image == nil, let cachedImage { image = cachedImage }
+            // A neighbour is cached at 1600. The page on screen upgrades itself
+            // to 2400 in the background, and the copy in hand stays visible
+            // until the sharp one is there.
+            let held = image?.size.width ?? 0
+            guard held < 2000 else { return }
             let model = self.model
             let id = item.id
             let decoded: UIImage? = await Task.detached(priority: .userInitiated) { () -> UIImage? in
@@ -752,6 +839,12 @@ struct VideoPage: View {
     @State private var wantsPlayback = true
     @State private var progress: Double = 0
     @State private var exportGeneration = 0
+    /// The video reached its end: the transport becomes a replay button.
+    @State private var finished = false
+    /// Where a drag on the bar has taken it, and the token that makes the
+    /// player seek there.
+    @State private var seekFraction: Double = 0
+    @State private var seekToken = 0
     var onStep: (Bool) -> Void = { _ in }
     var onDismiss: () -> Void = {}
 
@@ -761,24 +854,48 @@ struct VideoPage: View {
                 ZStack(alignment: .bottom) {
                     VideoPlayerView(url: url,
                                     isCurrent: isCurrent && scenePhase == .active,
-                                    wantsPlayback: wantsPlayback) { fraction in
-                        progress = fraction
-                    }
+                                    wantsPlayback: wantsPlayback,
+                                    seekToken: seekToken,
+                                    seekFraction: seekFraction,
+                                    onProgress: { fraction in
+                                        guard !finished else { return }
+                                        progress = fraction
+                                    },
+                                    onEnded: {
+                                        finished = true
+                                        wantsPlayback = false
+                                        progress = 1
+                                    })
                     .ignoresSafeArea()
 
                     HStack(spacing: Theme.Space.s) {
                         Button {
-                            wantsPlayback.toggle()
+                            if finished {
+                                // Play after the end does nothing on its own:
+                                // the player is sitting at the last frame.
+                                finished = false
+                                progress = 0
+                                seekFraction = 0
+                                seekToken &+= 1
+                                wantsPlayback = true
+                            } else {
+                                wantsPlayback.toggle()
+                            }
                         } label: {
-                            Image(systemName: wantsPlayback ? "pause.fill" : "play.fill")
+                            Image(systemName: finished ? "arrow.counterclockwise"
+                                     : wantsPlayback ? "pause.fill" : "play.fill")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.onViewer)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(wantsPlayback ? "وقّف الفيديو" : "شغّل الفيديو")
+                        .accessibilityLabel(finished ? T.replayVideo
+                                            : wantsPlayback ? T.pauseVideo : T.playVideo)
 
+                        // A bar you can drag, not a picture of one. Tapping or
+                        // dragging it seeks; the player follows through the
+                        // seek token.
                         GeometryReader { bar in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.white.opacity(0.25))
@@ -787,9 +904,25 @@ struct VideoPage: View {
                             }
                             .frame(height: 4)
                             .frame(maxHeight: .infinity, alignment: .center)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { value in
+                                        let width = max(1, bar.size.width)
+                                        let fraction = min(1, max(0, value.location.x / width))
+                                        seekFraction = fraction
+                                        progress = fraction
+                                        seekToken &+= 1
+                                    }
+                                    .onEnded { _ in
+                                        if finished, seekFraction < 0.98 {
+                                            finished = false
+                                            wantsPlayback = true
+                                        }
+                                    }
+                            )
                         }
                         .frame(height: 44)
-                        .allowsHitTesting(false)
                     }
                     .padding(.horizontal, Theme.Space.m)
                     .padding(.bottom, Theme.Space.m)
@@ -815,7 +948,7 @@ struct VideoPage: View {
             } else {
                 VStack(spacing: Theme.Space.s) {
                     ProgressView().tint(Theme.onViewerSecondary)
-                    Text("بنجهّز الفيديو…")
+                    Text(T.preparingVideo)
                         .font(Theme.Text.caption)
                         .foregroundStyle(Theme.onViewerSecondary)
                 }

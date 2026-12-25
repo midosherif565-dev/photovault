@@ -55,7 +55,8 @@ public final class KeychainPasscodeStore: PasscodeRecordStore {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: false
         ]
     }
 
@@ -236,7 +237,8 @@ public final class KeychainAttemptStore: LockAttemptStore {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: account,
+            kSecAttrSynchronizable as String: false
         ]
     }
 

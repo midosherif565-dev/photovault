@@ -194,6 +194,12 @@ public final class ChunkedFileWriter {
         closed = true
         try? handle.close()
     }
+
+    /// A writer dropped without finish or cancel still owns an open handle;
+    /// close it rather than leaking the descriptor until process death.
+    deinit {
+        cancel()
+    }
 }
 
 /// Reads a version 2 file one chunk at a time, verifying each chunk before it
@@ -277,5 +283,9 @@ public final class ChunkedFileReader {
         guard !closed else { return }
         closed = true
         try? handle.close()
+    }
+
+    deinit {
+        close()
     }
 }

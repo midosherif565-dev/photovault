@@ -110,7 +110,9 @@ struct MainTabView: View {
             if let notice = model.currentNotice {
                 NoticeBar(text: notice) { model.dismissNotice() }
                     .padding(.horizontal, Theme.Space.m)
-                    .padding(.top, 52)
+                    // The overlay is already inside the safe area; a fixed 52
+                    // was the notch on one phone and a gap on another.
+                    .padding(.top, Theme.Space.xs)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     // Only the two passing messages go away by themselves. What
                     // the open moved aside stays until he closes it.
@@ -216,7 +218,7 @@ struct ImportToast: View {
 
             // Forty videos used to be unstoppable once they started.
             Button(action: onCancel) {
-                Text(cancelling ? "بوقف…" : "إلغاء")
+                Text(cancelling ? T.stopping : T.cancel)
                     .font(Theme.Text.label)
                     .foregroundStyle(cancelling ? Theme.inkTertiary : Theme.accent)
                     .lineLimit(1)
@@ -225,7 +227,7 @@ struct ImportToast: View {
             }
             .buttonStyle(.plain)
             .disabled(cancelling)
-            .accessibilityLabel(cancelling ? "بيوقف بعد الصورة اللي في إيده" : "إلغاء الاستيراد")
+            .accessibilityLabel(cancelling ? T.stopImportHint : T.cancelImport)
         }
         .padding(.horizontal, Theme.Space.m)
         .frame(minHeight: 46)

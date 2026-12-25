@@ -5,7 +5,9 @@ struct RecentlyDeletedView: View {
     @ObservedObject var model: AppModel
 
     @State private var confirmPurge = false
-    @State private var pending: VaultItem?
+    @State private var pendingPurge: VaultItem?
+    @State private var viewing: VaultItem?
+    @Namespace private var zoom
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
                                        count: 3)
@@ -31,7 +33,7 @@ struct RecentlyDeletedView: View {
                         ForEach(model.deletedItems) { item in
                             Button {
                                 Theme.Haptics.tap()
-                                pending = item
+                                viewing = item
                             } label: {
                                 VStack(spacing: 4) {
                                     AssetCell(item: item, loader: model.thumbnails)
@@ -43,7 +45,26 @@ struct RecentlyDeletedView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .matchedTransitionSource(id: item.id, in: zoom)
                             .accessibilityLabel("\(item.originalFilename)، \(daysLeft(item))")
+                            .contextMenu {
+                                Button {
+                                    viewing = item
+                                } label: {
+                                    Label(T.openItem, systemImage: "eye")
+                                }
+                                Button {
+                                    model.restore(item.id)
+                                    Theme.Haptics.success()
+                                } label: {
+                                    Label(T.restore, systemImage: "arrow.uturn.backward")
+                                }
+                                Button(role: .destructive) {
+                                    pendingPurge = item
+                                } label: {
+                                    Label(T.purgeNow, systemImage: "trash")
+                                }
+                            }
                         }
                     }
                 }
@@ -65,27 +86,30 @@ struct RecentlyDeletedView: View {
                             isPresented: $confirmPurge,
                             titleVisibility: .visible) {
             Button(T.deleteForever, role: .destructive) {
-                for item in model.deletedItems { model.purge(item.id) }
+                model.purgeAllDeleted()
                 Theme.Haptics.warning()
             }
             Button(T.cancel, role: .cancel) {}
         }
-        .confirmationDialog(pending.map { Format.dayTitle($0.capturedAt) } ?? "",
-                            isPresented: Binding(get: { pending != nil },
-                                                 set: { if !$0 { pending = nil } }),
-                            titleVisibility: .visible,
-                            presenting: pending) { item in
-            Button(T.restore) {
-                model.restore(item.id)
-                Theme.Haptics.success()
-                pending = nil
+        .confirmationDialog(T.purgeForeverTitle,
+                            isPresented: Binding(get: { pendingPurge != nil },
+                                                 set: { if !$0 { pendingPurge = nil } }),
+                            titleVisibility: .visible) {
+            Button(T.deleteForever, role: .destructive) {
+                if let item = pendingPurge {
+                    model.purge(item.id)
+                    Theme.Haptics.warning()
+                }
+                pendingPurge = nil
             }
-            Button(T.purgeNow, role: .destructive) {
-                model.purge(item.id)
-                Theme.Haptics.warning()
-                pending = nil
-            }
-            Button(T.cancel, role: .cancel) { pending = nil }
+            Button(T.cancel, role: .cancel) { pendingPurge = nil }
+        } message: {
+            Text(T.purgeForeverBody)
+        }
+        .fullScreenCover(item: $viewing) { item in
+            AssetViewerView(model: model, startItem: item, items: model.deletedItems)
+                .environment(\.layoutDirection, .leftToRight)
+                .navigationTransition(.zoom(sourceID: item.id, in: zoom))
         }
     }
 

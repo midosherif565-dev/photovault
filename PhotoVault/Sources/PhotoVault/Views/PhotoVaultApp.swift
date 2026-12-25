@@ -98,7 +98,7 @@ struct RootView: View {
                     Button {
                         model.clearStartupFailure()
                     } label: {
-                        Text("حاول تاني")
+                        Text(T.tryAgain)
                             .font(Theme.Text.label)
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
@@ -107,7 +107,7 @@ struct RootView: View {
 
                     if let folder = model.vaultFolderURL {
                         ShareLink(item: folder) {
-                            Text("صدّر الملفات المشفرة")
+                            Text(T.exportEncrypted)
                                 .font(Theme.Text.label)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
@@ -117,7 +117,7 @@ struct RootView: View {
                     Button(role: .destructive) {
                         showReset = true
                     } label: {
-                        Text("امسح الخزنة وابدأ من جديد")
+                        Text(T.resetVault)
                             .font(Theme.Text.label)
                     }
                     .padding(.bottom, Theme.Space.xl)
@@ -160,7 +160,7 @@ struct PrivacyScrimView: View {
                     .font(Theme.Text.wordmark)
                     .foregroundStyle(Theme.ink)
                 if captured {
-                    Text("التسجيل شغال، فالمحتوى متغطي مؤقتًا.")
+                    Text(T.recordingCovers)
                         .font(Theme.Text.footnote)
                         .foregroundStyle(Theme.inkSecondary)
                         .multilineTextAlignment(.center)
@@ -169,6 +169,6 @@ struct PrivacyScrimView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(captured ? "المحتوى متغطي لأن الشاشة بتتسجل" : "الخزنة مقفولة")
+        .accessibilityLabel(captured ? T.coveredRecording : T.coveredLocked)
     }
 }

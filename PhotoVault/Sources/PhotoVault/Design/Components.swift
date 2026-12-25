@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Background
 
@@ -82,17 +83,17 @@ struct NoticeBar: View {
 /// meant one of them looked like the harmless one.
 struct ResetVaultConfirm: ViewModifier {
     @Binding var isPresented: Bool
-    var message: String = "الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned، ومش هتتمسح. بعدها تقدر تبدأ من جديد."
+    var message: String = T.abandonedNote
     let onConfirm: () -> Void
 
     @State private var word = ""
 
     func body(content: Content) -> some View {
-        content.alert("مسح الخزنة والبدء من جديد", isPresented: $isPresented) {
-            TextField("اكتب: امسح", text: $word)
-            Button("إلغاء", role: .cancel) { word = "" }
-            Button("امسح", role: .destructive) {
-                guard word == "امسح" else { return }
+        content.alert(T.resetVaultTitle, isPresented: $isPresented) {
+            TextField(T.typeEraseWord(T.eraseWord), text: $word)
+            Button(T.cancel, role: .cancel) { word = "" }
+            Button(T.eraseWord, role: .destructive) {
+                guard word == T.eraseWord else { return }
                 word = ""
                 onConfirm()
             }
@@ -104,7 +105,7 @@ struct ResetVaultConfirm: ViewModifier {
 
 extension View {
     func resetVaultConfirm(isPresented: Binding<Bool>,
-                           message: String = "الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned، ومش هتتمسح. بعدها تقدر تبدأ من جديد.",
+                           message: String = T.abandonedNote,
                            onConfirm: @escaping () -> Void) -> some View {
         modifier(ResetVaultConfirm(isPresented: isPresented, message: message, onConfirm: onConfirm))
     }
@@ -141,6 +142,9 @@ struct CircleIconButton: View {
     var size: CGFloat = 40
     var tint: Color = Theme.ink
     var filled: Bool = false
+    /// What VoiceOver reads. Defaults to the symbol name so every existing
+    /// call site keeps working; screens that know the action pass real words.
+    var accessibilityLabelText: String? = nil
     var action: () -> Void
 
     var body: some View {
@@ -163,8 +167,23 @@ struct CircleIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(symbol)
+        .accessibilityLabel(accessibilityLabelText ?? symbol)
     }
+}
+
+// MARK: - Sharing
+
+/// The system share sheet, presented over the vault. Used for a decrypted
+/// copy of one item: the file lives in the temporary directory and is
+/// removed when the vault closes.
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// The one loud button per screen.

@@ -55,15 +55,25 @@ enum Format {
     }
 
     static func bytes(_ count: Int) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowedUnits = [.useMB, .useGB, .useKB]
+        // One formatter for the life of the process, guarded because a
+        // formatter is not thread-safe and sizes are read off the main thread
+        // while the index loads. Building one per cell was pure waste.
+        byteFormatterLock.lock()
+        let text = byteFormatter.string(fromByteCount: Int64(count))
+        byteFormatterLock.unlock()
         // ByteCountFormatter has no locale of its own, so it follows the device:
         // on an Arabic phone the sizes came out in Arabic-Indic digits beside
         // Latin ones everywhere else.
-        let text = formatter.string(fromByteCount: Int64(count))
         return Format.latinDigits(text)
     }
+
+    private static let byteFormatter: ByteCountFormatter = {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowedUnits = [.useMB, .useGB, .useKB]
+        return formatter
+    }()
+    private static let byteFormatterLock = NSLock()
 
     /// Arabic-Indic digits to Latin ones, so a number typed on the Arabic
     /// keyboard and a number the app prints can be compared.

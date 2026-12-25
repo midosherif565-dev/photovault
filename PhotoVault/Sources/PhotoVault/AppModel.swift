@@ -82,6 +82,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var backupExclusionWarning = false
     @Published var savedNotice: String?
     @Published private(set) var biometricsAvailable = false
+    /// "Face ID" or "Touch ID", as the phone reports it. The lock screen and
+    /// settings name the real sensor instead of always saying Face ID.
+    @Published private(set) var biometricsKind = "Face ID"
     @Published private(set) var biometricsEnabled = false
     @Published var errorMessage: String?
     /// Said on the lock screen. errorMessage belongs to the library, which is
@@ -141,6 +144,7 @@ final class AppModel: ObservableObject {
         self.lockState = lock.state
         self.biometricsEnabled = lock.biometricsEnabled
         self.biometricsAvailable = Biometrics.isAvailable
+        self.biometricsKind = Biometrics.label
         self.library = PhotosLibraryService()
         if lock.isUnavailable {
             self.startupFailure = "مقدرناش نقرا الباسكود المحفوظ، فالتطبيق فاضل مقفول. صورك لسه على التليفون، متقلقش."
@@ -305,7 +309,10 @@ final class AppModel: ObservableObject {
                     let mediaFiles = (try? FileManager.default.contentsOfDirectory(atPath: paths.mediaDirectory.path).count) ?? 0
                     let hasIndex = FileManager.default.fileExists(atPath: paths.indexFile.path)
 
-                    if let key = try keyring.unwrapKey(passcode: passcode) {
+                    // try?, not try: a throw here left the function before
+                    // the staged envelope and the envelope on disk were ever
+                    // tried, so a readable envelope could not open the vault.
+                    if let key = try? keyring.unwrapKey(passcode: passcode) {
                         // The live envelope opened, so a staged one left over
                         // from an interrupted change is finished with. Leaving
                         // it meant the old and the new code both opened for ever.
@@ -405,6 +412,7 @@ final class AppModel: ObservableObject {
         photoItems = []
         videoItems = []
         favoriteItems = []
+        itemsByID = [:]
         sections = []
         isReady = false
         reconcileNotice = nil
@@ -478,7 +486,25 @@ final class AppModel: ObservableObject {
                 continuation.resume(returning: self.lock.unlock(passcode: passcode))
             }
         }
-        guard case .success = result else {
+        if case .success = result {
+            // fall through to opening the vault
+        } else if lock.isUnavailable {
+            // The stored record cannot be read, but the envelope is sealed
+            // under the same passcode. A code that opens it is the code, so a
+            // fresh record is written and the keypad works again.
+            if let key = try? await resolveKey(passcode: passcode) {
+                try? lock.adoptPasscode(passcode)
+                let ticket = await beginOpen()
+                await openVault(with: key, ticket: ticket)
+                await MainActor.run {
+                    self.lockMessage = nil
+                    self.lockState = self.lock.state
+                }
+                return .success
+            }
+            await MainActor.run { self.lockState = self.lock.state }
+            return result
+        } else {
             await MainActor.run { self.lockState = self.lock.state }
             return result
         }
@@ -744,7 +770,7 @@ final class AppModel: ObservableObject {
             }
         }
         guard let key = key else {
-            await MainActor.run { self.lockMessage = "Face ID مش قادر يفتح الخزنة، اكتب الكود." }
+            await MainActor.run { self.lockMessage = T.biometricsFailed(self.biometricsKind) }
             return
         }
         await MainActor.run {
@@ -801,6 +827,13 @@ final class AppModel: ObservableObject {
                 self.photoItems = photos
                 self.videoItems = videos
                 self.favoriteItems = favorites
+                // One dictionary for every lookup by id, rebuilt here so the
+                // viewer and the grids never scan the whole vault per cell.
+                var byID: [UUID: VaultItem] = [:]
+                byID.reserveCapacity(all.count + deleted.count)
+                for item in all { byID[item.id] = item }
+                for item in deleted where byID[item.id] == nil { byID[item.id] = item }
+                self.itemsByID = byID
                 self.isReady = true
             }
         }
@@ -819,13 +852,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Lookup by id without scanning either list. Rebuilt on every reload and
+    /// emptied when the vault closes, beside the lists it mirrors.
+    private(set) var itemsByID: [UUID: VaultItem] = [:]
+
     func item(withID id: UUID) -> VaultItem? {
-        items.first { $0.id == id } ?? deletedItems.first { $0.id == id }
+        itemsByID[id]
     }
 
     var storageBytes: Int {
         items.reduce(0) { $0 + $1.byteSize } + deletedItems.reduce(0) { $0 + $1.byteSize }
     }
+
+    /// Bytes held by photos and by videos separately, for the storage card.
+    var photoBytes: Int { photoItems.reduce(0) { $0 + $1.byteSize } }
+    var videoBytes: Int { videoItems.reduce(0) { $0 + $1.byteSize } }
 
     /// These run off the main thread. Every 512 changes the journal folds
     /// itself, which rewrites tens of megabytes at 40,000 items: doing that on
@@ -873,6 +914,16 @@ final class AppModel: ObservableObject {
                success: "اتنقلت لـ«المحذوفة». هتفضل قابلة للرجوع ٣٠ يوم.")
     }
 
+    /// The whole selection in one background pass and one reload, instead of
+    /// one journal write and one full re-read per photo.
+    func delete(ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        mutate({
+            for id in ids { try $0.moveToRecentlyDeleted(id: id) }
+        }, failure: "مقدرتش أحذف العناصر المحددة.",
+           success: "\(ids.count) اتنقلوا لـ«المحذوفة».")
+    }
+
     func restore(_ id: UUID) {
         mutate({ try $0.restore(id: id) }, failure: "مقدرتش أرجّع الصورة.", success: "رجعت للمكتبة.")
     }
@@ -881,8 +932,34 @@ final class AppModel: ObservableObject {
         mutate({ try $0.purge(id: id) }, failure: "مقدرتش أمسح الصورة نهائي.", success: "اتمسحت نهائيًا.")
     }
 
+    /// Every deleted item in one pass, for "delete everything forever".
+    func purgeAllDeleted() {
+        let ids = deletedItems.map(\.id)
+        guard !ids.isEmpty else { return }
+        mutate({
+            for id in ids { try $0.purge(id: id) }
+        }, failure: "مقدرتش أمسح كل حاجة نهائي.",
+           success: "المحذوفة اتفضّت.")
+    }
+
     func mediaData(for id: UUID) -> Data? {
         try? store?.readMedia(id: id)
+    }
+
+    /// A decrypted copy in the temporary directory, for the system share
+    /// sheet. The file is removed when the vault closes with the rest of the
+    /// playback copies. Nothing is written to the photo library.
+    func shareURL(for item: VaultItem) -> URL? {
+        guard let store = store else { return nil }
+        // The extension only names the temp file the share sheet reads; the
+        // bytes come from exportMedia either way. Keep it to plain letters
+        // and digits so a filename can never turn into a path.
+        // The name the photo was imported with carries its real format: a
+        // HEIC shared as .jpg made the receiving app guess wrong.
+        let fromName = (item.originalFilename as NSString).pathExtension.lowercased()
+        let raw = fromName.isEmpty ? (item.kind == .video ? "mov" : "jpg") : fromName
+        let ext = raw.filter { $0.isLetter || $0.isNumber }
+        return try? store.temporaryExport(id: item.id, fileExtension: ext)
     }
 
     /// One decrypted copy per video for as long as the vault is open. The page

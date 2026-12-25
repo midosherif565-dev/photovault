@@ -50,7 +50,7 @@ struct ChangePasscodeView: View {
                                 onDelete: deleteLast)
                     .layoutPriority(1)
                     .frame(maxHeight: 420)
-                    Text(busy ? "بيتغيّر الباسكود…" : (message ?? " "))
+                    Text(busy ? T.changingPasscode : (message ?? " "))
                         .font(Theme.Text.footnote)
                         .foregroundStyle(busy ? Theme.inkSecondary : Theme.danger)
                         .frame(minHeight: 22)
@@ -63,16 +63,16 @@ struct ChangePasscodeView: View {
             }
             .navigationTitle(T.changePasscode)
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("تغيّر الباسكود؟",
+            .confirmationDialog(T.changePasscodeQuestion,
                                 isPresented: $confirmChange,
                                 titleVisibility: .visible) {
-                Button("غيّره") { commit() }
+                Button(T.changeIt) { commit() }
                 Button(T.cancel, role: .cancel) {
                     reset(to: .current)
                     message = nil
                 }
             } message: {
-                Text("الباسكود الجديد هو اللي هيفتح الخزنة من المرة الجاية.")
+                Text(T.newPasscodeFromNow)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -124,9 +124,16 @@ struct ChangePasscodeView: View {
             step = .fresh
             Theme.Haptics.tap()
         case .fresh:
+            if PasscodeRule.isBlockedPattern(entry) {
+                message = T.passcodeTooObvious
+                AccessibilityNotification.Announcement(T.passcodeTooObvious).post()
+                Theme.Haptics.failure()
+                withAnimation(.linear(duration: 0.42)) { attempts += 1 }
+                return
+            }
             fresh = entry
             entry = ""
-            message = nil
+            message = PasscodeRule.evaluate(fresh) < .fair ? T.passcodeWeakHint : nil
             step = .confirm
             Theme.Haptics.tap()
         case .confirm:
@@ -165,14 +172,14 @@ struct ChangePasscodeView: View {
                     withAnimation(.linear(duration: 0.42)) { attempts += 1 }
                 } catch LockError.lockedOut {
                     reset(to: .current)
-                    message = "الكيباد مقفول شوية. استنى وبعدين جرّب."
+                    message = T.keypadLockedHint
                     AccessibilityNotification.Announcement(message ?? "").post()
                     Theme.Haptics.failure()
                 } catch {
                     // Anything else is not a wrong passcode, and saying so sent
                     // him round the loop with the right code in his hand.
                     reset(to: .current)
-                    message = "مقدرناش نغيّر الباسكود. القديم لسه شغال."
+                    message = T.changeFailedOldWorks
                     AccessibilityNotification.Announcement(message ?? "").post()
                     Theme.Haptics.failure()
                 }

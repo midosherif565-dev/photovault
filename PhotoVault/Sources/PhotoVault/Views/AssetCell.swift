@@ -24,10 +24,10 @@ struct AssetCell: View {
         formatter.dateStyle = .long
         formatter.timeStyle = .none
         var parts = [formatter.string(from: item.capturedAt)]
-        if item.kind == .video { parts.append("فيديو") }
-        if item.isFavorite { parts.append("في المفضلة") }
-        if item.deletedAt != nil { parts.append("في المحذوفة") }
-        if selecting { parts.append(selected ? "متحدد" : "مش متحدد") }
+        if item.kind == .video { parts.append(T.videoLabel) }
+        if item.isFavorite { parts.append(T.inFavorites) }
+        if item.deletedAt != nil { parts.append(T.inDeleted) }
+        if selecting { parts.append(selected ? T.selectedYes : T.selectedNo) }
         return parts.joined(separator: "، ")
     }
 
@@ -54,7 +54,7 @@ struct AssetCell: View {
                     Image(systemName: item.kind == .video ? "video" : "photo")
                         .font(.system(size: 17, weight: .light))
                     if failed {
-                        Text("مش قادر أقراها")
+                        Text(T.unreadable)
                             .font(.system(size: 9))
                             .lineLimit(1)
                     }

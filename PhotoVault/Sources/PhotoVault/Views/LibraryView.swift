@@ -76,12 +76,13 @@ struct LibraryView: View {
                 CircleIconButton(symbol: "plus", size: 34, tint: Theme.accent, filled: true) {
                     showPicker = true
                 }
+                .accessibilityLabel(T.importPhotos)
                 .disabled(model.isBusy)
                 .opacity(model.isBusy ? 0.4 : 1)
-                .accessibilityLabel("استورد صور")
                 CircleIconButton(symbol: "gearshape", size: 34) {
                     showSettings = true
                 }
+                .accessibilityLabel(T.settingsHint)
             }
         }
         .overlay(alignment: .bottom) {
@@ -131,6 +132,24 @@ struct LibraryView: View {
                 }
                 .buttonStyle(PressableStyle(scale: 0.97))
                 .matchedTransitionSource(id: item.id, in: zoom)
+                .contextMenu {
+                    Button {
+                        model.toggleFavorite(item.id)
+                    } label: {
+                        Label(item.isFavorite ? T.unfavorite : T.favorite,
+                              systemImage: item.isFavorite ? "heart.slash" : "heart.fill")
+                    }
+                    Button {
+                        viewing = item
+                    } label: {
+                        Label(T.openItem, systemImage: "eye")
+                    }
+                    Button(role: .destructive) {
+                        model.delete(item.id)
+                    } label: {
+                        Label(T.delete, systemImage: "trash")
+                    }
+                }
             }
         }
     }
@@ -167,7 +186,7 @@ struct LibraryView: View {
     }
 
     private func deleteSelection() {
-        for id in selection { model.delete(id) }
+        model.delete(ids: Array(selection))
         Theme.Haptics.warning()
         withAnimation(Theme.Motion.soft) {
             selection.removeAll()
@@ -236,7 +255,7 @@ struct SelectionBar: View {
             }
             .buttonStyle(PressableStyle())
             .disabled(!canAct)
-            .accessibilityLabel(allFavorites ? "إزالة من المفضلة" : "ضيف للمفضلة")
+            .accessibilityLabel(allFavorites ? T.unfavorite : T.addFavorite)
 
             Rectangle()
                 .fill(Theme.hairline)
@@ -250,14 +269,14 @@ struct SelectionBar: View {
             }
             .buttonStyle(PressableStyle())
             .disabled(!canAct)
-            .accessibilityLabel("احذف المحدد")
-            .confirmationDialog("تحذف \(count) عنصر؟",
+            .accessibilityLabel(T.deleteSelected)
+            .confirmationDialog(T.deleteCountTitle(count),
                                 isPresented: $confirmDelete,
                                 titleVisibility: .visible) {
-                Button("احذف", role: .destructive) { onDelete() }
-                Button("إلغاء", role: .cancel) {}
+                Button(T.delete, role: .destructive) { onDelete() }
+                Button(T.cancel, role: .cancel) {}
             } message: {
-                Text("هيروحوا لـ«المحذوفة» ويفضلوا قابلين للرجوع ٣٠ يوم.")
+                Text(T.selectionDeleteNote)
             }
 
             Spacer(minLength: Theme.Space.xs)

@@ -14,7 +14,16 @@ struct VideoPlayerView: UIViewControllerRepresentable {
     /// What the person asked for, not what the player happens to be doing. A
     /// re-render used to call play() again and undo a pause.
     var wantsPlayback: Bool = true
+    /// Bumped to ask for a seek; the fraction is where to go. A plain value
+    /// cannot be told apart from "the same value again", so the token is what
+    /// makes a second drag to the same place a second seek.
+    var seekToken: Int = 0
+    var seekFraction: Double = 0
     var onProgress: (Double) -> Void = { _ in }
+    /// The video reached its end. The page turns the transport into a replay
+    /// button, because a finished player stays at the last frame and a play
+    /// button that does nothing is what he found.
+    var onEnded: () -> Void = {}
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
@@ -26,6 +35,11 @@ struct VideoPlayerView: UIViewControllerRepresentable {
         controller.allowsVideoFrameAnalysis = false
         controller.videoGravity = .resizeAspect
         context.coordinator.player = player
+        context.coordinator.lastSeekToken = seekToken
+        context.coordinator.endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: player.currentItem,
+            queue: .main) { _ in onEnded() }
         context.coordinator.observer = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main) { time in
@@ -38,6 +52,15 @@ struct VideoPlayerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         guard let player = controller.player else { return }
+        if context.coordinator.lastSeekToken != seekToken {
+            context.coordinator.lastSeekToken = seekToken
+            let duration = player.currentItem?.duration.seconds ?? 0
+            if duration.isFinite, duration > 0 {
+                let target = CMTime(seconds: duration * min(1, max(0, seekFraction)),
+                                    preferredTimescale: 600)
+                player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+        }
         if isCurrent && wantsPlayback {
             if player.rate == 0 { player.play() }
         } else if player.rate != 0 {
@@ -46,6 +69,10 @@ struct VideoPlayerView: UIViewControllerRepresentable {
     }
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
+        if let end = coordinator.endObserver {
+            NotificationCenter.default.removeObserver(end)
+        }
+        coordinator.endObserver = nil
         if let observer = coordinator.observer {
             coordinator.player?.removeTimeObserver(observer)
         }
@@ -60,5 +87,7 @@ struct VideoPlayerView: UIViewControllerRepresentable {
     final class Coordinator {
         var player: AVPlayer?
         var observer: Any?
+        var endObserver: NSObjectProtocol?
+        var lastSeekToken: Int = 0
     }
 }

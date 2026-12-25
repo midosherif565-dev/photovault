@@ -44,8 +44,8 @@ targets:
         MACH_O_TYPE: staticlib
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: YES
-        MARKETING_VERSION: "2.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "2.2"
+        CURRENT_PROJECT_VERSION: "2"
 
   PhotoVault:
     type: application
@@ -61,8 +61,8 @@ targets:
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations:
           - ar
-        CFBundleShortVersionString: "2.1"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "2.2"
+        CFBundleVersion: "3"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

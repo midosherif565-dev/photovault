@@ -13,6 +13,7 @@ struct SettingsView: View {
         case 30: return T.thirtySeconds
         case 60: return T.oneMinute
         case 300: return T.fiveMinutes
+        case 900: return T.fifteenMinutes
         default: return T.oneMinute
         }
     }
@@ -21,6 +22,12 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: Theme.Space.m) {
+                    if model.keyMismatch {
+                        WarningBanner(text: T.keyMismatchBanner)
+                    }
+                    if model.backupExclusionWarning {
+                        WarningBanner(text: T.backupExclusionBanner)
+                    }
                     identityCard
                     securityCard
                     importCard
@@ -57,7 +64,7 @@ struct SettingsView: View {
             }
             .alert(T.errorTitle,
                    isPresented: Binding(get: { settingsError != nil },
-                                        set: { if !$0 { settingsError = nil } })) {
+                                      set: { if !$0 { settingsError = nil } })) {
                 Button(T.ok) { settingsError = nil }
             } message: {
                 Text(settingsError ?? T.unknownError)
@@ -74,7 +81,7 @@ struct SettingsView: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "الإصدار \(version) (\(build))"
+        return "\(T.versionLabel) \(version) (\(build))"
     }
 
     private var identityCard: some View {
@@ -100,14 +107,7 @@ struct SettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(Theme.Space.m)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.7)
-                )
-        )
+        .background(VaultCardBackground())
     }
 
     private var securityCard: some View {
@@ -125,7 +125,7 @@ struct SettingsView: View {
 
             if model.biometricsAvailable {
                 ToggleRow(symbol: "faceid",
-                          title: T.biometrics,
+                          title: model.biometricsKind == "Touch ID" ? T.biometricsTitle("Touch ID") : T.biometrics,
                           isOn: Binding(get: { model.biometricsEnabled },
                                         set: { value in
                                             Task {
@@ -138,21 +138,14 @@ struct SettingsView: View {
             }
 
             MenuRow(symbol: "clock", title: T.autoLock, value: autoLockTitle) {
-                ForEach([0, 30, 60, 300], id: \.self) { seconds in
+                ForEach([0, 30, 60, 300, 900], id: \.self) { seconds in
                     Button(autoLockTitle(for: seconds)) {
                         model.autoLockSeconds = TimeInterval(seconds)
                     }
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.7)
-                )
-        )
+        .background(VaultCardBackground())
     }
 
     /// The library's alert sits on MainTabView, which this sheet covers, so a
@@ -177,7 +170,7 @@ struct SettingsView: View {
                                         }
                                     }))
                 .accessibilityLabel(T.deleteOriginals)
-                .accessibilityHint("لما تشغّله، الصورة الأصلية بتتمسح من Photos بعد ما تتحفظ مشفرة.")
+                .accessibilityHint(T.deleteOriginalsHint)
 
             Text(T.deleteOriginalsNote)
                 .font(Theme.Text.caption)
@@ -187,32 +180,39 @@ struct SettingsView: View {
                 .padding(.horizontal, Theme.Space.m)
                 .padding(.bottom, Theme.Space.m)
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.7)
-                )
-        )
+        .background(VaultCardBackground())
     }
 
     private var storageCard: some View {
         VStack(spacing: 0) {
-            SectionLabel(text: T.storage)
-                .padding(.horizontal, Theme.Space.m)
-                .padding(.top, Theme.Space.m)
-                .padding(.bottom, Theme.Space.xs)
+            // A ViewBuilder takes ten children, not fifteen. These rows are
+            // grouped so each stack stays well inside that.
+            Group {
+                SectionLabel(text: T.storage)
+                    .padding(.horizontal, Theme.Space.m)
+                    .padding(.top, Theme.Space.m)
+                    .padding(.bottom, Theme.Space.xs)
 
-            StatRow(symbol: "photo.on.rectangle",
-                    title: T.itemsLabel,
-                    value: "\(model.items.count)")
-            Hairline(inset: 54)
-            StatRow(symbol: "internaldrive",
-                    title: "\(T.usedLabel) (مع المحذوف)",
-                    value: Format.bytes(model.storageBytes))
+                StatRow(symbol: "photo.on.rectangle",
+                        title: T.itemsLabel,
+                        value: "\(model.items.count)")
+                Hairline(inset: 54)
+                StatRow(symbol: "photo",
+                        title: T.photosBytes,
+                        value: Format.bytes(model.photoBytes))
+            }
+            Group {
+                Hairline(inset: 54)
+                StatRow(symbol: "video",
+                        title: T.videosBytes,
+                        value: Format.bytes(model.videoBytes))
+                Hairline(inset: 54)
+                StatRow(symbol: "internaldrive",
+                        title: T.usedWithDeleted,
+                        value: Format.bytes(model.storageBytes))
+            }
 
-            Text("الصور هنا جوه التطبيق بس، ومفيش نسخة تانية منها. لو التطبيق اتشال، الصور تروح معاه.")
+            Text(T.storageOnlyHere)
                 .font(Theme.Text.caption)
                 .foregroundStyle(Theme.inkSecondary)
                 .lineSpacing(2)
@@ -220,12 +220,13 @@ struct SettingsView: View {
                 .padding(.horizontal, Theme.Space.m)
                 .padding(.vertical, Theme.Space.s)
 
+            Group {
             Button {
                 Task { await model.exportAllToLibrary() }
             } label: {
                 HStack(spacing: Theme.Space.s) {
-                    Text(model.exportProgress.map { "بيتصدّر \($0.done) من \($0.total)" }
-                         ?? "صدّر الكل لـ Photos (\(model.items.count))")
+                    Text(model.exportProgress.map { T.exportingProgress($0.done, $0.total) }
+                         ?? T.exportAllLabel(model.items.count))
                         .font(Theme.Text.label)
                         .foregroundStyle(Theme.accent)
                     Spacer()
@@ -238,7 +239,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             .disabled(model.items.isEmpty || model.isBusy)
-            .accessibilityLabel("صدّر كل الصور لـ Photos")
+            .accessibilityLabel(T.exportAllHint)
 
             Hairline(inset: 54)
 
@@ -246,7 +247,7 @@ struct SettingsView: View {
                 Task { await model.makeBackupFolder() }
             } label: {
                 HStack(spacing: Theme.Space.s) {
-                    Text(model.backupProgress ? "بنجهّز النسخة…" : "اعمل نسخة احتياطية مشفرة")
+                    Text(model.backupProgress ? T.makingBackup : T.makeBackup)
                         .font(Theme.Text.label)
                         .foregroundStyle(Theme.accent)
                     Spacer()
@@ -259,7 +260,8 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             .disabled(model.backupProgress)
-            .accessibilityLabel("اعمل نسخة احتياطية مشفرة")
+            .accessibilityLabel(T.makeBackup)
+            }
 
             if let result = model.settingsResult {
                 Text(result)
@@ -272,7 +274,7 @@ struct SettingsView: View {
 
             if let backup = model.backupURL {
                 ShareLink(item: backup) {
-                    Text("احفظ النسخة في Files")
+                    Text(T.saveBackupToFiles)
                         .font(Theme.Text.label)
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -280,7 +282,7 @@ struct SettingsView: View {
                 }
             }
 
-            Text("النسخة دي مشفرة، ومش بتتفتح غير بالباسكود. سيبها في مكان آمن.")
+            Text(T.backupNote)
                 .font(Theme.Text.caption)
                 .foregroundStyle(Theme.inkTertiary)
                 .lineSpacing(2)
@@ -288,14 +290,7 @@ struct SettingsView: View {
                 .padding(.horizontal, Theme.Space.m)
                 .padding(.bottom, Theme.Space.m)
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .fill(Theme.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.7)
-                )
-        )
+        .background(VaultCardBackground())
     }
 
     private func autoLockTitle(for seconds: Int) -> String {
@@ -304,8 +299,50 @@ struct SettingsView: View {
         case 30: return T.thirtySeconds
         case 60: return T.oneMinute
         case 300: return T.fiveMinutes
+        case 900: return T.fifteenMinutes
         default: return T.oneMinute
         }
+    }
+}
+
+/// The one card surface every settings card shares.
+struct VaultCardBackground: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+            .fill(Theme.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 0.7)
+            )
+    }
+}
+
+/// A warning that must be seen, not a passing notice: wrong key, or the
+/// "keep out of backup" flag refused. Styled like the danger wash so it
+/// reads as a state, not a toast.
+struct WarningBanner: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Space.s) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.danger)
+            Text(text)
+                .font(Theme.Text.footnote)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(Theme.Space.m)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .fill(Theme.dangerWash)
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                        .strokeBorder(Theme.danger.opacity(0.35), lineWidth: 0.7)
+                )
+        )
     }
 }
 

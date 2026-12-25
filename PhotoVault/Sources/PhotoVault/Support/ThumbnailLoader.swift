@@ -61,7 +61,14 @@ final class ThumbnailLoader {
             }
             if let image = image {
                 let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-                self.cache.setObject(image, forKey: id.uuidString as NSString, cost: cost)
+                // A decode still running when clear() emptied the waiters
+                // (the vault closed) must not refill the cache from behind
+                // the lock screen.
+                self.mutex.lock()
+                if self.waiters[id] != nil {
+                    self.cache.setObject(image, forKey: id.uuidString as NSString, cost: cost)
+                }
+                self.mutex.unlock()
             }
             self.mutex.lock()
             let callbacks = self.waiters.removeValue(forKey: id) ?? []
@@ -76,6 +83,10 @@ final class ThumbnailLoader {
         mutex.lock()
         waiters.removeAll()
         mutex.unlock()
+        // Queued decodes for a vault that just closed are wasted work and,
+        // worse, they would refill the cache with pictures from behind the
+        // lock screen. Cancel what has not started yet.
+        queue.cancelAllOperations()
         cache.removeAllObjects()
     }
 }

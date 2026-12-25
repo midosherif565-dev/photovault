@@ -12,6 +12,50 @@ public enum PasscodeRule {
     }
 }
 
+/// How guessable an eight digit passcode is, before any hashing.
+///
+/// This is advisory only. `LockController.setPasscode` still accepts every
+/// valid eight digit code, including weak ones, so a vault made by an older
+/// build (or a test) keeps opening exactly as it did. The screens use this to
+/// steer people away from trivial patterns when they choose a new code.
+public enum PasscodeStrength: Int, Equatable, Comparable {
+    case trivial = 0
+    case weak = 1
+    case fair = 2
+    case strong = 3
+
+    public static func < (lhs: PasscodeStrength, rhs: PasscodeStrength) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
+extension PasscodeRule {
+    /// True for patterns anyone guesses in the first minute: one digit
+    /// repeated, a straight run up or down, or a short block repeated
+    /// (12341234, 12121212). The UI refuses these for a new passcode; the
+    /// core does not, so existing vaults are never locked out by an upgrade.
+    public static func isBlockedPattern(_ passcode: String) -> Bool {
+        guard isValid(passcode) else { return false }
+        let digits = passcode.compactMap { Int(String($0)) }
+        guard digits.count == requiredDigits else { return false }
+        if Set(digits).count == 1 { return true }
+        let ascending = zip(digits, digits.dropFirst()).allSatisfy { $1 == $0 + 1 }
+        let descending = zip(digits, digits.dropFirst()).allSatisfy { $1 == $0 - 1 }
+        if ascending || descending { return true }
+        // A four digit block typed twice (this also covers 12121212).
+        if (0..<4).allSatisfy({ digits[$0] == digits[$0 + 4] }) { return true }
+        return false
+    }
+
+    public static func evaluate(_ passcode: String) -> PasscodeStrength {
+        guard isValid(passcode), !isBlockedPattern(passcode) else { return .trivial }
+        let distinct = Set(passcode.compactMap { Int(String($0)) }).count
+        if distinct >= 6 { return .strong }
+        if distinct >= 4 { return .fair }
+        return .weak
+    }
+}
+
 public enum LockError: Error, Equatable {
     case weakPasscode
     case wrongCurrentPasscode
@@ -204,6 +248,29 @@ public final class LockController {
     public func changePasscode(current: String, new: String) throws {
         try verifyCurrentPasscode(current)
         try setPasscode(new)
+    }
+
+    /// Writes a fresh record for a passcode that has already been proved
+    /// somewhere else, and opens the lock with it.
+    ///
+    /// The record in the Keychain can come back unreadable while the files it
+    /// protects are fine. The key envelope is sealed under the same passcode,
+    /// so a code that opens the envelope is the code; without this the keypad
+    /// stayed dead for ever and the vault could only be reached by erasing it.
+    public func adoptPasscode(_ passcode: String) throws {
+        guard PasscodeRule.isValid(passcode) else { throw LockError.weakPasscode }
+        let fresh = try PasscodeHasher.makeRecord(passcode: passcode, iterations: iterations)
+        mutex.lock()
+        defer { mutex.unlock() }
+        do {
+            try store.saveRecord(fresh)
+        } catch {
+            throw LockError.cannotStorePasscode
+        }
+        record = fresh
+        recordError = nil
+        clearAttemptsLocked()
+        state = .unlocked
     }
 
     /// Checks the current passcode without spending an attempt and without
