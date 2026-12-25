@@ -412,7 +412,7 @@ final class AppModel: ObservableObject {
             deleteOriginalsAfterImport = false
             return
         }
-        let allowed = await PhotoLibraryService.requestDeleteAuthorization()
+        let allowed = await PhotoLibraryAccess.requestDeleteAuthorization()
         await MainActor.run {
             self.deleteOriginalsAfterImport = allowed
             if !allowed {

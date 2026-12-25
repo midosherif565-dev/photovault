@@ -1,9 +1,12 @@
 import Foundation
 import Photos
 
-/// The only way the vault touches the phone's photo library: delete the
-/// originals it was told to delete, and save an exported copy back out.
-extension PhotoLibraryService {
+/// Asking for the permission deletion needs.
+///
+/// This cannot hang off PhotoLibraryService: that is a protocol, and a static
+/// member on a protocol extension cannot be called on the protocol's metatype.
+/// A plain enum has one obvious type to call.
+public enum PhotoLibraryAccess {
     /// Deletion needs full read-write access; "limited" cannot delete anything.
     /// Asking at the moment the option is switched on means the prompt appears
     /// while the person is looking at the switch that needs it, not in the
@@ -21,6 +24,8 @@ extension PhotoLibraryService {
     }
 }
 
+/// The only way the vault touches the phone's photo library: delete the
+/// originals it was told to delete, and save an exported copy back out.
 public protocol PhotoLibraryService: AnyObject {
     func requestReadWriteAccess() async -> Bool
     func deleteAssets(withIdentifiers identifiers: [String]) async throws
