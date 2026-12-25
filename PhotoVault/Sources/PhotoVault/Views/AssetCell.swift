@@ -21,6 +21,7 @@ struct AssetCell: View {
     var selecting: Bool = false
 
     @State private var image: UIImage?
+    @State private var duration: Double?
     @State private var failed = false
     @State private var appeared = false
 
@@ -75,6 +76,31 @@ struct AssetCell: View {
                 .padding(4)
             }
 
+            // A film's length, bottom left, over a scrim that rises from the
+            // bottom edge: no pill, no play triangle.
+            if item.kind == .video {
+                GeometryReader { proxy in
+                    ZStack(alignment: .bottomLeading) {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            LinearGradient(colors: [Color.clear, Color.black.opacity(0.55)],
+                                           startPoint: .top,
+                                           endPoint: .bottom)
+                                .frame(height: proxy.size.height * 0.45)
+                        }
+                        if let text = durationText {
+                            Text(text)
+                                .font(.system(size: 11, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.9))
+                                .padding(.leading, 6)
+                                .padding(.bottom, 5)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+
             if selecting && !selected {
                 Rectangle().fill(Theme.viewer.opacity(0.18))
             }
@@ -87,9 +113,6 @@ struct AssetCell: View {
 
             VStack {
                 HStack(alignment: .top) {
-                    if item.kind == .video {
-                        badge(symbol: "video.fill")
-                    }
                     Spacer(minLength: 0)
                     if selecting {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -104,7 +127,8 @@ struct AssetCell: View {
                     }
                 }
                 Spacer(minLength: 0)
-                HStack {
+                HStack(alignment: .bottom) {
+                    Spacer(minLength: 0)
                     if item.isFavorite {
                         Image(systemName: "heart.fill")
                             .font(.system(size: 10, weight: .semibold))
@@ -119,6 +143,17 @@ struct AssetCell: View {
         .clipped()
         .animation(Theme.Motion.soft, value: selected)
         .animation(Theme.Motion.soft, value: image == nil)
+        .task(id: "duration-\(item.id)") {
+            guard item.kind == .video else { return }
+            if let known = VideoDurationStore.shared.cached(item.id) {
+                duration = known
+                return
+            }
+            VideoDurationStore.shared.duration(for: item) { seconds in
+                guard let seconds else { return }
+                duration = seconds
+            }
+        }
         .task(id: item.id) {
             if let cached = loader.cached(item.id) {
                 image = cached
@@ -134,11 +169,9 @@ struct AssetCell: View {
         }
     }
 
-    private func badge(symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(4)
-            .background(Circle().fill(.black.opacity(0.35)))
+    private var durationText: String? {
+        guard let duration, duration.isFinite, duration > 0 else { return nil }
+        return Format.clock(duration)
     }
+
 }

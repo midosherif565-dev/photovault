@@ -138,6 +138,12 @@ struct SettingsView: View {
                 Hairline(inset: 54)
             }
 
+            ToggleRow(symbol: "hand.tap",
+                      title: T.haptics,
+                      isOn: Binding(get: { Theme.Haptics.enabled },
+                                    set: { Theme.Haptics.enabled = $0 }))
+            Hairline(inset: 54)
+
             MenuRow(symbol: "clock", title: T.autoLock, value: autoLockTitle) {
                 ForEach([0, 30, 60, 300, 900], id: \.self) { seconds in
                     Button(autoLockTitle(for: seconds)) {

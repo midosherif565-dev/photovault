@@ -35,6 +35,7 @@ struct FilteredGridView: View {
                 LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
                     ForEach(items) { item in
                         Button {
+                            Theme.Haptics.press()
                             viewing = item
                         } label: {
                             AssetCell(item: item, loader: model.thumbnails)

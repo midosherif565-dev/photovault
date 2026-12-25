@@ -30,7 +30,7 @@ struct RecentlyDeletedView: View {
                     LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
                         ForEach(model.deletedItems) { item in
                             Button {
-                                Theme.Haptics.tap()
+                                Theme.Haptics.press()
                                 viewing = item
                             } label: {
                                 VStack(spacing: 4) {

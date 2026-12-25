@@ -12,8 +12,11 @@ struct LibraryView: View {
     @State private var selection = Set<UUID>()
     @State private var viewing: VaultItem?
     @Namespace private var zoom
+    /// The month the grid is showing, driven by the section bands below.
+    @State private var visibleMonth: Date?
 
     private static let topID = "library-top"
+    private static let gridSpace = "library-grid"
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -43,14 +46,29 @@ struct LibraryView: View {
                             grid(for: section)
                         } header: {
                             MonthHeader(month: section.id, count: section.items.count)
+                                .background(
+                                    GeometryReader { proxy in
+                                        Color.clear.preference(
+                                            key: MonthAnchorKey.self,
+                                            value: [section.id: proxy.frame(in: .named(Self.gridSpace)).minY]
+                                        )
+                                    }
+                                )
                         }
                     }
+                }
+                .coordinateSpace(name: Self.gridSpace)
+                .onPreferenceChange(MonthAnchorKey.self) { anchors in
+                    updateVisibleMonth(anchors)
                 }
                 .padding(.bottom, Theme.Space.bottomBarInset)
                 .id(Self.topID)
             }
         }
         .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            monthLabel
+        }
         .noticeInset(model)
         .onChange(of: model.scrollToTopToken) { _, _ in
             withAnimation(Theme.Motion.settle) {
@@ -117,6 +135,34 @@ struct LibraryView: View {
         }
     }
 
+    /// Where the grid is in time. It crossfades over 0.18s and changes only
+    /// when the month under the top of the grid changes.
+    private var monthLabel: some View {
+        HStack(alignment: .firstTextBaseline) {
+            if let month = visibleMonth ?? model.sections.first?.id {
+                Text(Format.monthTitle(month))
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.18), value: visibleMonth)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Space.m)
+        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The band that has most recently passed the top of the grid is the month
+    /// the user is looking at.
+    private func updateVisibleMonth(_ anchors: [Date: CGFloat]) {
+        guard !anchors.isEmpty else { return }
+        let passed = anchors.filter { $0.value <= 8 }
+        let chosen = passed.max(by: { $0.value < $1.value })?.key
+            ?? anchors.min(by: { $0.value < $1.value })?.key
+        if let chosen, chosen != visibleMonth { visibleMonth = chosen }
+    }
+
     // MARK: - Grid
 
     private func grid(for section: MonthSection) -> some View {
@@ -156,6 +202,7 @@ struct LibraryView: View {
 
     private func tapped(_ item: VaultItem) {
         if selecting {
+            Theme.Haptics.selection()
             Theme.Haptics.tap()
             if selection.contains(item.id) {
                 selection.remove(item.id)
@@ -163,6 +210,8 @@ struct LibraryView: View {
                 selection.insert(item.id)
             }
         } else {
+            // The soft impact the eye already feels when a photo leaves the grid.
+            Theme.Haptics.press()
             viewing = item
         }
     }
@@ -192,6 +241,16 @@ struct LibraryView: View {
             selection.removeAll()
             selecting = false
         }
+    }
+}
+
+/// Where each month's band sits in the grid, so the label above the grid can
+/// say which month is under the top of it.
+private struct MonthAnchorKey: PreferenceKey {
+    static let defaultValue: [Date: CGFloat] = [:]
+
+    static func reduce(value: inout [Date: CGFloat], nextValue: () -> [Date: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }
 

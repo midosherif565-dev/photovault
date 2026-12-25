@@ -30,6 +30,7 @@ enum T {
     static let favorite = "تفضيل"
     static let unfavorite = "إزالة من المفضّلة"
     static let saveToPhotos = "حفظ في الصور"
+    static let haptics = "اهتزاز عند اللمس"
     static let share = "مشاركة"
     static let shareFailed = "مقدرتش أجهّز الملف للمشاركة."
     static let ok = "تمام"

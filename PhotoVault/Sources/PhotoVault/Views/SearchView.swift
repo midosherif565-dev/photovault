@@ -54,6 +54,7 @@ struct SearchView: View {
                 LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
                     ForEach(results) { item in
                         Button {
+                            Theme.Haptics.press()
                             viewing = item
                         } label: {
                             AssetCell(item: item, loader: model.thumbnails)

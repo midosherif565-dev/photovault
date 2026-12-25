@@ -128,33 +128,57 @@ enum Theme {
     enum Haptics {
         private static let soft = UIImpactFeedbackGenerator(style: .soft)
         private static let light = UIImpactFeedbackGenerator(style: .light)
+        private static let selectionGenerator = UISelectionFeedbackGenerator()
         private static let notify = UINotificationFeedbackGenerator()
+        private static let enabledKey = "photovault.haptics"
+
+        /// The Settings switch. Checked inside every fire, so turning it off
+        /// takes effect at once and nothing has to be rebuilt.
+        static var enabled: Bool {
+            get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+            set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+        }
 
         static func prepare() {
+            guard enabled else { return }
             soft.prepare()
             light.prepare()
+            selectionGenerator.prepare()
             notify.prepare()
         }
 
         static func tap() {
+            guard enabled else { return }
             light.impactOccurred(intensity: 0.55)
             light.prepare()
         }
 
         static func press() {
+            guard enabled else { return }
             soft.impactOccurred(intensity: 0.8)
             soft.prepare()
         }
 
+        /// The small tick: one cell chosen, one page settled, one second
+        /// scrubbed. Never on a scroll tick.
+        static func selection() {
+            guard enabled else { return }
+            selectionGenerator.selectionChanged()
+            selectionGenerator.prepare()
+        }
+
         static func success() {
+            guard enabled else { return }
             notify.notificationOccurred(.success)
         }
 
         static func warning() {
+            guard enabled else { return }
             notify.notificationOccurred(.warning)
         }
 
         static func failure() {
+            guard enabled else { return }
             notify.notificationOccurred(.error)
         }
     }

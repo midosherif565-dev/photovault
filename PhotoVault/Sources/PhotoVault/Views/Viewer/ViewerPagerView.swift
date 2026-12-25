@@ -37,8 +37,12 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
     private var box: CGSize = .zero
     private var scale: CGFloat = 3
     private var needsRecentering = true
+    private var hasOpened = false
     private var dismissDragActive = false
     private var isShifting = false
+    private var scrubActive = false
+    private var scrubberFilm: UUID?
+    private let scrubber = VideoScrubberView()
     private var lastLayoutSize: CGSize = .zero
     private var dismisser: SwipeDismissController?
 
@@ -94,6 +98,16 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
             pages.append(page)
         }
 
+        // Above the scroll view, not inside a page: a touch on the track can
+        // never reach the pager's pan, so a drag there cannot turn the page.
+        scrubber.isHidden = true
+        scrubber.onScrubStateChanged = { [weak self] active in
+            guard let self else { return }
+            self.scrubActive = active
+            self.updatePagingEnabled()
+        }
+        addSubview(scrubber)
+
         installDismisser()
     }
 
@@ -102,6 +116,7 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
     // MARK: - Content
 
     func setItems(_ newItems: [VaultItem], startAt index: Int) {
+        SharedVideoPlayer.shared.pause()
         items = newItems
         currentIndex = newItems.isEmpty ? 0 : min(max(0, index), newItems.count - 1)
         recomputeSlots()
@@ -139,6 +154,8 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
 
     /// Viewer closed: cancel everything and release the player and the pictures.
     func tearDown() {
+        SharedVideoPlayer.shared.pause()
+        scrubber.detach()
         for page in pages { page.leaveWindow() }
         ViewerImageStore.shared.clear()
         ViewerPosterStore.shared.clear()
@@ -200,6 +217,12 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
             changed = true
         }
 
+        let safeBottom = safeAreaInsets.bottom
+        scrubber.frame = CGRect(x: 0,
+                                y: bounds.height - safeBottom - 58,
+                                width: bounds.width,
+                                height: 44)
+
         recomputeSlots()
         layoutPages()
         if needsRecentering {
@@ -210,6 +233,22 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         if changed {
             for page in pages where page.pageIndex >= 0 { page.resetZoom() }
             applyWindow()
+        }
+
+        if !hasOpened {
+            hasOpened = true
+            // The viewer arrives with a spring instead of a cut: the same
+            // response and damping the gallery research gives for the open.
+            transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+            alpha = 0
+            UIView.animate(withDuration: 0.28,
+                           delay: 0,
+                           usingSpringWithDamping: 0.86,
+                           initialSpringVelocity: 0,
+                           options: [.curveEaseOut]) {
+                self.transform = .identity
+                self.alpha = 1
+            }
         }
     }
 
@@ -269,8 +308,15 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         recomputeSlots()
         layoutPages()
         if changed {
+            // Leaving a film: its sound stops here, before the incoming page is
+            // drawn, and not later when the surface happens to be detached.
+            SharedVideoPlayer.shared.pause()
             applyWindow()
             reportCurrentItem()
+            updateScrubber()
+            // One tick per settled page, on a photo only: a film has its own
+            // sound and does not need one.
+            if currentItem?.kind == .photo { Theme.Haptics.selection() }
         }
         // Content and offset move by the same amount, in this call, at rest.
         let rest = CGPoint(x: restOffset, y: 0)
@@ -309,6 +355,7 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         // Recomputed from scratch on every window change, so a page that was
         // recycled while zoomed can never leave paging switched off.
         updatePagingEnabled()
+        updateScrubber()
     }
 
     private func reportCurrentItem() {
@@ -316,11 +363,30 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         onItemChange?(item.id)
     }
 
+    /// The transport belongs to a film. On a photo there is no strip at all.
+    private func updateScrubber() {
+        guard let item = currentItem, item.kind == .video else {
+            scrubberFilm = nil
+            scrubber.detach()
+            return
+        }
+        let newFilm = scrubberFilm != item.id
+        scrubberFilm = item.id
+        scrubber.attach()
+        if newFilm { scrubber.reset() }
+        scrubber.reveal()
+        scrubber.setDuration(VideoDurationStore.shared.cached(item.id))
+        VideoDurationStore.shared.duration(for: item) { [weak self] seconds in
+            guard let self, self.currentItem?.id == item.id else { return }
+            self.scrubber.setDuration(seconds)
+        }
+    }
+
     private func updatePagingEnabled() {
         // Only zoom switches paging off. The dismiss drag keeps the scroll view
         // live and pins its offset instead, so a cancelled pull cannot leave the
         // viewer between two pages.
-        scrollView.isScrollEnabled = !isCurrentPageZoomedIn
+        scrollView.isScrollEnabled = !isCurrentPageZoomedIn && !scrubActive
     }
 
     // MARK: - Taps
@@ -332,6 +398,7 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
             // No double tap exists on a film, so this fires with no delay.
             let playing = SharedVideoPlayer.shared.toggle()
             page.flashIndicator(nowPlaying: playing)
+            scrubber.reveal()
             Theme.Haptics.tap()
         case .photo:
             onPhotoTap?()

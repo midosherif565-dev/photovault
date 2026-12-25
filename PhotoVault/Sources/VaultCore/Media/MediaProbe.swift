@@ -133,7 +133,7 @@ public enum MediaProbe {
 
     /// A video's real capture date and a poster frame, so the grid shows when
     /// it was filmed instead of when it was imported, and is not blank.
-    public static func videoInfo(from url: URL, posterMaxPixelSize: Int = 500) -> VideoInfo {
+    public static func videoInfo(from url: URL, posterMaxPixelSize: Int = 600) -> VideoInfo {
         let asset = AVURLAsset(url: url)
         var creationDate: Date?
         var width = 0
@@ -150,6 +150,10 @@ public enum MediaProbe {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: posterMaxPixelSize, height: posterMaxPixelSize)
+        // Any nearby keyframe will do: this runs once per import and only has
+        // to be the film's own opening image, not a frame-exact one.
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
         let moment = CMTime(value: 1, timescale: 10)
         if let image = try? generator.copyCGImage(at: moment, actualTime: nil) {
             poster = jpeg(from: image)

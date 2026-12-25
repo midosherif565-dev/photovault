@@ -274,6 +274,11 @@ final class AppModel: ObservableObject {
                 self.thumbnails.provider = { [weak openedStore = opened.store] identifier in
                     try? openedStore?.readThumbnail(id: identifier)
                 }
+                // How long a film is lives in the film, so a grid cell asks for
+                // it once, off the main thread, and keeps the answer.
+                VideoDurationStore.shared.urlProvider = { [weak self] item in
+                    self?.playbackURL(for: item)
+                }
                 self.keyMismatch = false
                 self.startupFailure = nil
                 self.recoveredCount = opened.recovered
@@ -412,6 +417,7 @@ final class AppModel: ObservableObject {
         coordinator = nil
         masterKey = nil
         thumbnails.clear()
+        VideoDurationStore.shared.clear()
         items = []
         deletedItems = []
         photoItems = []
