@@ -29,6 +29,9 @@ enum T {
     static let deleteForever = "حذف نهائي"
     static let favorite = "تفضيل"
     static let unfavorite = "إزالة من المفضّلة"
+    static let saveToPhotos = "حفظ في الصور"
+    static let share = "مشاركة"
+    static let shareFailed = "مقدرتش أجهّز الملف للمشاركة."
     static let ok = "تمام"
     static let errorTitle = "حصلت مشكلة"
     static let unknownError = "حاجة مش متوقعة حصلت. جرّب تاني."
@@ -56,6 +59,8 @@ enum T {
 
     // Viewer
     static let couldNotOpen = "العنصر ده مش عارف يتفتح."
+    static let capturedOn = "اتصورت في"
+    static let vaultItem = "من الخزنة"
 
     // Search
     static let searchPrompt = "شهر، يوم، أو اسم ملف"

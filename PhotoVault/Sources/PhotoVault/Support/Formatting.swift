@@ -46,12 +46,20 @@ enum Format {
         return dayTitle(date)
     }
 
+    static func time(_ date: Date) -> String {
+        let hour = calendar.component(.hour, from: date)
+        let minute = calendar.component(.minute, from: date)
+        let suffix = hour < 12 ? "ص" : "م"
+        let displayHour = hour % 12 == 0 ? 12 : hour % 12
+        return "\(displayHour):\(String(format: "%02d", minute)) \(suffix)"
+    }
+
     /// "12 MB", "2.4 MB", "0".
     ///
     /// Written out by hand rather than with ByteCountFormatter: that class has
-    /// no settable locale, so the unit came out in Arabic ("م.ب") beside
-    /// Latin digits, and there was no way to ask it for anything else. The app
-    /// prints Latin digits and Latin unit letters everywhere.
+    /// no settable locale, so the unit came out in Arabic ("م.ب") beside Latin
+    /// digits, and there was no way to ask it for anything else. The app prints
+    /// Latin digits and Latin unit letters everywhere.
     static func bytes(_ count: Int) -> String {
         // Zero is zero, not "0 KB": an empty vault reading "zero kilobytes"
         // looks like a bug.
@@ -67,7 +75,6 @@ enum Format {
         if index == 0 { return "\(Int(value)) \(units[index])" }
         return String(format: value < 10 ? "%.1f %@" : "%.0f %@", value, units[index] as NSString)
     }
-
     /// The long Arabic date the grid's VoiceOver label reads. One formatter
     /// behind a lock: a DateFormatter built per cell was being allocated on
     /// every scroll pass, and at forty thousand cells that is a real cost on
@@ -89,6 +96,15 @@ enum Format {
 
     /// Arabic-Indic digits to Latin ones, so a number typed on the Arabic
     /// keyboard and a number the app prints can be compared.
+    /// m:ss for the video transport, Latin digits.
+    static func clock(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded())
+        let minutes = total / 60
+        let rest = total % 60
+        return String(format: "%d:%02d", minutes, rest)
+    }
+
     static func latinDigits(_ text: String) -> String {
         var out = ""
         out.reserveCapacity(text.count)
@@ -104,6 +120,12 @@ enum Format {
             }
         }
         return out
+    }
+
+    /// "4032×3024"
+    static func dimensions(width: Int, height: Int) -> String? {
+        guard width > 0, height > 0 else { return nil }
+        return "\(width)×\(height)"
     }
 }
 

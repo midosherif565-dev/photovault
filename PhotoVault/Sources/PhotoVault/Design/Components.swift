@@ -203,6 +203,21 @@ struct CircleIconButton: View {
     }
 }
 
+// MARK: - Sharing
+
+/// The system share sheet, presented over the vault. Used for a decrypted
+/// copy of one item: the file lives in the temporary directory and is
+/// removed when the vault closes.
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 /// The one loud button per screen.
 struct PrimaryButton: View {
     let title: String

@@ -45,7 +45,7 @@ targets:
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: YES
         MARKETING_VERSION: "2.4"
-        CURRENT_PROJECT_VERSION: "5"
+        CURRENT_PROJECT_VERSION: "6"
 
   PhotoVault:
     type: application
@@ -62,7 +62,7 @@ targets:
         CFBundleLocalizations:
           - ar
         CFBundleShortVersionString: "2.4"
-        CFBundleVersion: "5"
+        CFBundleVersion: "6"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

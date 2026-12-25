@@ -62,27 +62,6 @@ struct SearchView: View {
                         }
                         .buttonStyle(PressableStyle(scale: 0.97))
                         .matchedTransitionSource(id: item.id, in: zoom)
-                        // The viewer is the system one now, so it has no
-                        // buttons of ours in it: favourite and delete live
-                        // here, the same as the library grid.
-                        .contextMenu {
-                            Button {
-                                model.toggleFavorite(item.id)
-                            } label: {
-                                Label(item.isFavorite ? T.unfavorite : T.favorite,
-                                      systemImage: item.isFavorite ? "heart.slash" : "heart.fill")
-                            }
-                            Button {
-                                viewing = item
-                            } label: {
-                                Label(T.openItem, systemImage: "eye")
-                            }
-                            Button(role: .destructive) {
-                                model.delete(item.id)
-                            } label: {
-                                Label(T.delete, systemImage: "trash")
-                            }
-                        }
                     }
                 }
                 .padding(.bottom, keyboardUp ? Theme.Space.l : Theme.Space.bottomBarInset)
@@ -134,9 +113,12 @@ struct SearchView: View {
         .onChange(of: model.items) { _, _ in rebuild() }
         .task { rebuild() }
         .fullScreenCover(item: $viewing) { item in
-            // QuickLook brings the zoom, the player and the paging, so
-            // the cover hands it the strip and the page it opened on.
-            SystemViewer(model: model, startItem: item, items: results)
+            // The viewer is left to right on purpose. The app is RTL everywhere
+            // else, and inside an RTL container SwiftUI mirrors offset(x:) and
+            // the drag translation, so a photo moved against the finger.
+            AssetViewerView(model: model, startItem: item, items: results)
+                .environment(\.layoutDirection, .leftToRight)
+                .navigationTransition(.zoom(sourceID: item.id, in: zoom))
         }
     }
 
