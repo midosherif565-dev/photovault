@@ -64,6 +64,29 @@ struct AlbumsView: View {
                               accent: false)
                 }
                 .buttonStyle(PressableStyle(scale: 0.97))
+
+                // Saved searches sit with the built in albums, because that is
+                // where he looks for an album.
+                ForEach(model.smartAlbums) { album in
+                    NavigationLink {
+                        FilteredGridView(model: model,
+                                         filter: .smart(album),
+                                         title: album.name)
+                    } label: {
+                        AlbumCard(model: model, title: album.name,
+                                  count: model.items(in: album).count,
+                                  symbol: "magnifyingglass",
+                                  cover: model.items(in: album).first)
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.97))
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            model.deleteSmartAlbum(id: album.id)
+                        } label: {
+                            Label(T.delete, systemImage: "trash")
+                        }
+                    }
+                }
             }
             .padding(.horizontal, Theme.Space.m)
             .padding(.top, Theme.Space.xs)
@@ -85,6 +108,8 @@ struct AlbumsView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model)
         }
+        .task { model.loadSmartAlbums() }
+        .onChange(of: model.items) { _, _ in model.loadSmartAlbums() }
     }
 }
 

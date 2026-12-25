@@ -368,6 +368,13 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         guard let item = currentItem, item.kind == .video else {
             scrubberFilm = nil
             scrubber.detach()
+            // A drag that was live on the film before this one must not leave
+            // paging switched off on a photo: the grid would sit frozen with
+            // nothing to explain it.
+            if scrubActive {
+                scrubActive = false
+                updatePagingEnabled()
+            }
             return
         }
         let newFilm = scrubberFilm != item.id

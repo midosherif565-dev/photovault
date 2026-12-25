@@ -1,5 +1,6 @@
 import UIKit
 import AVFoundation
+import CoreImage
 
 /// The app's only video surface: one `AVPlayer`, one `AVPlayerLayer`, one view.
 ///
@@ -64,6 +65,19 @@ final class SharedVideoPlayer {
     private var preparedItem: AVPlayerItem?
     private let guardSession = AudioSessionGuard()
 
+    /// The film the surface is showing, so the place he stopped can be kept per
+    /// film instead of per player.
+    private var currentItemID: UUID?
+    private var pendingResume: Double?
+    /// Frames for the scrub bubble come from here, not from a second player.
+    private var videoOutput: AVPlayerItemVideoOutput?
+    private var endObserver: NSObjectProtocol?
+
+    /// Main thread. The film reached its last frame.
+    var onEnded: (() -> Void)?
+    /// Main thread. The item could not be played at all.
+    var onFailed: (() -> Void)?
+
     private init() {
         player.automaticallyWaitsToMinimizeStalling = false
         player.actionAtItemEnd = .pause
@@ -77,13 +91,23 @@ final class SharedVideoPlayer {
         }
 
         guardSession.start()
+
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
+                                                            object: nil,
+                                                            queue: .main) { [weak self] note in
+            guard let self,
+                  let item = note.object as? AVPlayerItem,
+                  item === self.player.currentItem else { return }
+            self.saveResumePosition()
+            self.onEnded?()
+        }
     }
 
     var isPlaying: Bool { player.timeControlStatus == .playing }
 
     /// Attach `url` and play it from its first frame. Safe to call again for the
     /// film already attached.
-    func play(url: URL) {
+    func play(url: URL, itemID: UUID? = nil) {
         VideoAudio.activate()
         // A recycle drops the layer's player; put it back before anything plays.
         if surface.player !== player { surface.player = player }
@@ -92,6 +116,8 @@ final class SharedVideoPlayer {
             return
         }
         currentURL = url
+        currentItemID = itemID
+        pendingResume = itemID.flatMap { VideoResumeStore.position(for: $0) }
 
         let item: AVPlayerItem
         if let prepared = preparedItem, (prepared.asset as? AVURLAsset)?.url == url {
@@ -101,12 +127,88 @@ final class SharedVideoPlayer {
         }
         preparedItem = nil
 
+        // The output has to be attached before the item plays, or the first
+        // scrub of a film has no frames to show.
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        item.add(output)
+        videoOutput = output
+
         observeStatus(of: item)
         // The layer goes empty here; the poster on the page covers it.
         player.replaceCurrentItem(with: item)
     }
 
-    func pause() { player.pause() }
+    func pause() {
+        saveResumePosition()
+        player.pause()
+    }
+
+    /// Ten seconds either way, clamped to the film. The badge on the page says
+    /// what happened; the haptic fires with it.
+    @discardableResult
+    func seek(by seconds: Double) -> Double? {
+        guard let item = player.currentItem else { return nil }
+        let length = item.duration.seconds
+        guard length.isFinite, length > 0 else { return nil }
+        let now = player.currentTime().seconds
+        guard now.isFinite else { return nil }
+        let target = min(max(now + seconds, 0), max(length - 0.15, 0))
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: .zero,
+                    toleranceAfter: .zero)
+        return target
+    }
+
+    /// A frame for the scrub bubble. The seek during the drag is coarse on
+    /// purpose: the point is a picture that keeps up with the finger, and the
+    /// zero-tolerance seek happens once, on release.
+    func preview(at seconds: Double, completion: @escaping (UIImage?) -> Void) {
+        guard let item = player.currentItem, videoOutput != nil else {
+            completion(nil)
+            return
+        }
+        let time = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+        let slack = CMTime(seconds: 0.4, preferredTimescale: 600)
+        item.seek(to: time, toleranceBefore: slack, toleranceAfter: slack) { [weak self] _ in
+            DispatchQueue.main.async { self?.grabFrame(at: time, attempt: 0, completion: completion) }
+        }
+    }
+
+    private func grabFrame(at time: CMTime, attempt: Int, completion: @escaping (UIImage?) -> Void) {
+        if let buffer = videoOutput?.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil),
+           let image = SharedVideoPlayer.image(from: buffer) {
+            completion(image)
+            return
+        }
+        guard attempt < 6 else {
+            completion(nil)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+            self?.grabFrame(at: time, attempt: attempt + 1, completion: completion)
+        }
+    }
+
+    static func image(from buffer: CVPixelBuffer) -> UIImage? {
+        let ci = CIImage(cvPixelBuffer: buffer)
+        let context = CIContext(options: nil)
+        guard let cg = context.createCGImage(ci, from: ci.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    private func saveResumePosition() {
+        guard let id = currentItemID else { return }
+        let seconds = player.currentTime().seconds
+        guard seconds.isFinite, seconds > 1 else { return }
+        let length = player.currentItem?.duration.seconds ?? 0
+        if length.isFinite, length > 0, seconds > length - 3 {
+            VideoResumeStore.clear(for: id)
+        } else {
+            VideoResumeStore.save(seconds, for: id)
+        }
+    }
 
     /// Single tap: play or pause, restarting a film that has ended.
     @discardableResult
@@ -142,7 +244,13 @@ final class SharedVideoPlayer {
 
     /// Full release: the page showing the film went away, or the gallery closed.
     func recycle() {
+        saveResumePosition()
         player.pause()
+        videoOutput = nil
+        currentItemID = nil
+        pendingResume = nil
+        onEnded = nil
+        onFailed = nil
         statusObservation?.invalidate()
         statusObservation = nil
         player.currentItem?.cancelPendingSeeks()
@@ -164,6 +272,7 @@ final class SharedVideoPlayer {
                     self.startFromFirstFrame(item)
                 case .failed:
                     NSLog("PhotoVault: video item failed: %@", String(describing: item.error))
+                    self.onFailed?()
                 default:
                     break
                 }
@@ -172,7 +281,10 @@ final class SharedVideoPlayer {
     }
 
     private func startFromFirstFrame(_ item: AVPlayerItem) {
-        item.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        let resume = pendingResume
+        pendingResume = nil
+        let start = resume.map { CMTime(seconds: $0, preferredTimescale: 600) } ?? .zero
+        item.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             guard let self, item === self.player.currentItem else { return }
             // Preroll raises if the item is not ready; this is inside that guarantee.
             // It is an optimisation, and it fails on plenty of assets, so the
@@ -185,6 +297,26 @@ final class SharedVideoPlayer {
                 }
             }
         }
+    }
+}
+
+/// Where each film was left. Kept per film, not per player, and dropped when a
+/// film is watched to its end so the next open starts at the beginning.
+enum VideoResumeStore {
+    private static let prefix = "photovault.resume."
+
+    static func position(for id: UUID) -> Double? {
+        let value = UserDefaults.standard.double(forKey: prefix + id.uuidString)
+        return value > 1 ? value : nil
+    }
+
+    static func save(_ seconds: Double, for id: UUID) {
+        guard seconds.isFinite, seconds > 1 else { return }
+        UserDefaults.standard.set(seconds, forKey: prefix + id.uuidString)
+    }
+
+    static func clear(for id: UUID) {
+        UserDefaults.standard.removeObject(forKey: prefix + id.uuidString)
     }
 }
 

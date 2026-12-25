@@ -14,6 +14,7 @@ struct LockView: View {
     @State private var now = Date()
     @State private var breathing = false
     @State private var showForgot = false
+    @State private var showRecovery = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -38,6 +39,7 @@ struct LockView: View {
             }
         }
         .onAppear {
+            model.refreshRecoveryStatus()
             withAnimation(Theme.Motion.breathe) { breathing = true }
             // A wait that was still running when the app was killed has to be
             // back on screen, or the pad spends eight digits before the
@@ -162,7 +164,14 @@ struct LockView: View {
     /// There is no recovery path and the screen used to say nothing about it.
     private var forgotButton: some View {
         Button {
-            showForgot = true
+            // The recovery code comes first: it is the path that keeps the
+            // photos. Moving the vault aside is the last resort, and only for a
+            // phone with no code on it.
+            if model.recoveryIsSetUp {
+                showRecovery = true
+            } else {
+                showForgot = true
+            }
         } label: {
             Text(T.forgotPasscode)
                 .font(Theme.Text.footnote)
@@ -170,6 +179,9 @@ struct LockView: View {
                 .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
+        .sheet(isPresented: $showRecovery) {
+            RecoveryEntryView(model: model)
+        }
         .resetVaultConfirm(
             isPresented: $showForgot,
             message: T.forgotMessage

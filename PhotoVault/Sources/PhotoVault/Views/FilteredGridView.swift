@@ -6,6 +6,9 @@ import VaultCore
 /// instead of leaving a stale snapshot behind.
 enum AlbumFilter: Equatable {
     case photos, videos, favorites
+    /// A saved search. Stored as words and switches, resolved live, so the
+    /// album keeps matching as the library grows.
+    case smart(SmartAlbum)
 }
 
 struct FilteredGridView: View {
@@ -22,6 +25,7 @@ struct FilteredGridView: View {
         case .photos: return model.photoItems
         case .videos: return model.videoItems
         case .favorites: return model.favoriteItems
+        case .smart(let album): return model.items(in: album)
         }
     }
 

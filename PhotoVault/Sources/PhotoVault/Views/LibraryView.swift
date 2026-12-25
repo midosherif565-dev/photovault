@@ -14,6 +14,9 @@ struct LibraryView: View {
     @Namespace private var zoom
     /// The month the grid is showing, driven by the section bands below.
     @State private var visibleMonth: Date?
+    /// Where every visible cell sits, so a finger dragged across the grid can
+    /// pick up the cells it passes without a gesture per cell.
+    @State private var cellFrames: [UUID: CGRect] = [:]
 
     private static let topID = "library-top"
     private static let gridSpace = "library-grid"
@@ -125,7 +128,7 @@ struct LibraryView: View {
             picks = []
             Task { await model.handlePickedItems(chosen) }
         }
-        .fullScreenCover(item: $viewing) { item in
+        .fullScreenCover(item: $viewing, onDismiss: { Theme.Haptics.close() }) { item in
             // The viewer is left to right on purpose. The app is RTL everywhere
             // else, and inside an RTL container SwiftUI mirrors offset(x:) and
             // the drag translation, so a photo moved against the finger.
@@ -177,6 +180,10 @@ struct LibraryView: View {
                               selecting: selecting)
                 }
                 .buttonStyle(PressableStyle(scale: 0.97))
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: CellFrameKey.self,
+                                           value: [item.id: proxy.frame(in: .named(Self.gridSpace))])
+                })
                 .matchedTransitionSource(id: item.id, in: zoom)
                 .contextMenu {
                     Button {
@@ -198,6 +205,22 @@ struct LibraryView: View {
                 }
             }
         }
+        .onPreferenceChange(CellFrameKey.self) { frames in
+            cellFrames = frames
+        }
+        // Dragging across the grid picks up every cell the finger crosses. It
+        // only ever acts in selection mode, so a scroll is untouched.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.gridSpace))
+                .onChanged { value in
+                    guard selecting else { return }
+                    guard let hit = cellFrames.first(where: { $0.value.contains(value.location) })?.key else { return }
+                    if !selection.contains(hit) {
+                        selection.insert(hit)
+                        Theme.Haptics.selection()
+                    }
+                }
+        )
     }
 
     private func tapped(_ item: VaultItem) {
@@ -211,7 +234,7 @@ struct LibraryView: View {
             }
         } else {
             // The soft impact the eye already feels when a photo leaves the grid.
-            Theme.Haptics.press()
+            Theme.Haptics.open()
             viewing = item
         }
     }
@@ -241,6 +264,16 @@ struct LibraryView: View {
             selection.removeAll()
             selecting = false
         }
+    }
+}
+
+/// Where every visible cell sits in the grid, for the drag that selects across
+/// several photos at once.
+private struct CellFrameKey: PreferenceKey {
+    static let defaultValue: [UUID: CGRect] = [:]
+
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }
 

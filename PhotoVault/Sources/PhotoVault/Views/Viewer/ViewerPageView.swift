@@ -35,6 +35,10 @@ final class ViewerPageView: UIView, ViewerPage {
     private let imageView = UIImageView()
     private let posterView = UIImageView()
     private let failureLabel = UILabel()
+    /// Says what a double tap just did: minus ten or plus ten.
+    private let seekBadge = UILabel()
+    /// Shown on the last frame instead of a frozen picture with no way on.
+    private let replayButton = UIButton(type: .system)
     private let indicator = UIImageView()
     private let surface = SharedVideoPlayer.shared.surface
 
@@ -122,6 +126,49 @@ final class ViewerPageView: UIView, ViewerPage {
         indicator.alpha = 0
         indicator.isUserInteractionEnabled = false
         addSubview(indicator)
+
+        seekBadge.font = .systemFont(ofSize: 13, weight: .semibold)
+        seekBadge.textColor = .white
+        seekBadge.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        seekBadge.textAlignment = .center
+        seekBadge.layer.cornerRadius = 12
+        seekBadge.layer.masksToBounds = true
+        seekBadge.alpha = 0
+        seekBadge.isUserInteractionEnabled = false
+        addSubview(seekBadge)
+
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(systemName: "arrow.counterclockwise")
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 34, weight: .light)
+        config.baseForegroundColor = .white
+        replayButton.configuration = config
+        replayButton.isHidden = true
+        replayButton.addTarget(self, action: #selector(replayTapped), for: .touchUpInside)
+        addSubview(replayButton)
+    }
+
+    @objc private func replayTapped() {
+        Theme.Haptics.press()
+        replayButton.isHidden = true
+        guard let item = SharedVideoPlayer.shared.player.currentItem else { return }
+        // Loop stays off: this is a deliberate second run, not a repeat.
+        item.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+            SharedVideoPlayer.shared.player.play()
+        }
+    }
+
+    /// The badge that pairs with the haptic, so the eye and the hand get the
+    /// same answer at the same time.
+    private func flashSeekBadge(_ text: String) {
+        seekBadge.text = "  \(text)  "
+        seekBadge.sizeToFit()
+        seekBadge.frame.size.width += 10
+        seekBadge.frame.size.height = 24
+        seekBadge.center = CGPoint(x: bounds.midX, y: bounds.midY - 70)
+        seekBadge.alpha = 1
+        UIView.animate(withDuration: 0.45, delay: 0.35, options: [.curveEaseOut]) { [weak self] in
+            self?.seekBadge.alpha = 0
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -134,6 +181,7 @@ final class ViewerPageView: UIView, ViewerPage {
                                  y: bounds.midY - side / 2,
                                  width: side,
                                  height: side)
+        replayButton.frame = CGRect(x: bounds.midX - 34, y: bounds.midY - 34, width: 68, height: 68)
         let labelSize = failureLabel.sizeThatFits(CGSize(width: max(0, bounds.width - 64),
                                                          height: bounds.height))
         failureLabel.frame = CGRect(x: bounds.midX - labelSize.width / 2,
@@ -289,7 +337,7 @@ final class ViewerPageView: UIView, ViewerPage {
                 guard let self, let url,
                       self.generation == token, self.item?.id == id else { return }
                 self.attachSurface()
-                SharedVideoPlayer.shared.play(url: url)
+                SharedVideoPlayer.shared.play(url: url, itemID: id)
             }
         }
     }
@@ -308,7 +356,20 @@ final class ViewerPageView: UIView, ViewerPage {
         // The poster stays underneath until a frame is really on screen.
         SharedVideoPlayer.shared.onFirstFrameVisible = { [weak self] in
             guard let self, self.surface.superview === self else { return }
+            self.failureLabel.isHidden = true
             UIView.animate(withDuration: 0.12) { self.surface.alpha = 1 }
+        }
+        SharedVideoPlayer.shared.onEnded = { [weak self] in
+            guard let self, self.surface.superview === self else { return }
+            self.replayButton.isHidden = false
+        }
+        // A film that cannot be played says so, instead of sitting on its
+        // poster looking like a picture that will not move.
+        SharedVideoPlayer.shared.onFailed = { [weak self] in
+            guard let self, self.surface.superview === self else { return }
+            self.failureLabel.text = T.videoFailed
+            self.failureLabel.isHidden = false
+            self.surface.alpha = 0
         }
     }
 
@@ -349,9 +410,9 @@ final class ViewerPageView: UIView, ViewerPage {
         addGestureRecognizer(single)
         singleTap = single
 
-        // A film has no double tap at all, so its single tap fires with no delay.
-        guard kind == .photo else { return }
-
+        // Both kinds take a double tap: zoom on a photo, ten seconds either
+        // way on a film. The single tap waits for the double to fail, which is
+        // the price of having both.
         let double = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         double.numberOfTapsRequired = 2
         addGestureRecognizer(double)
@@ -364,6 +425,15 @@ final class ViewerPageView: UIView, ViewerPage {
     }
 
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+        if kind == .video {
+            // Left half goes back, right half goes forward, ten seconds each.
+            let point = gesture.location(in: self)
+            let forward = point.x >= bounds.midX
+            guard SharedVideoPlayer.shared.seek(by: forward ? 10 : -10) != nil else { return }
+            Theme.Haptics.selection()
+            flashSeekBadge(forward ? "+١٠ ث" : "−١٠ ث")
+            return
+        }
         guard kind == .photo, imageView.image != nil, !zoomScroll.isZooming else { return }
         if isZoomedIn {
             zoomScroll.setZoomScale(zoomScroll.minimumZoomScale, animated: true)

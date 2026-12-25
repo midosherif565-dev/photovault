@@ -181,5 +181,29 @@ enum Theme {
             guard enabled else { return }
             notify.notificationOccurred(.error)
         }
+
+        /// A photo opening into the full screen: softer than a tap, so it reads
+        /// as the room changing rather than a button being pressed.
+        static func open() {
+            guard enabled else { return }
+            soft.impactOccurred(intensity: 0.45)
+            soft.prepare()
+        }
+
+        /// Closing back to the grid: the same weight as opening, so the two
+        /// feel like one door swinging both ways.
+        static func close() {
+            guard enabled else { return }
+            soft.impactOccurred(intensity: 0.4)
+            soft.prepare()
+        }
+
+        /// The start of a drag across cells: a single tick that says the grid
+        /// has entered selection, not a burst for every cell it passes.
+        static func longPress() {
+            guard enabled else { return }
+            light.impactOccurred(intensity: 0.9)
+            light.prepare()
+        }
     }
 }

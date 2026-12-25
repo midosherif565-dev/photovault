@@ -44,6 +44,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isCaptured = UIScreen.main.isCaptured
     @State private var showReset = false
+    @AppStorage("photovault.tour.seen") private var tourSeen = false
 
     var body: some View {
         ZStack {
@@ -68,6 +69,14 @@ struct RootView: View {
             Appearance.apply()
             Theme.Haptics.prepare()
             await model.bootstrap()
+        }
+        .fullScreenCover(isPresented: Binding(get: { model.lockState == .unlocked && !tourSeen },
+                                             set: { if !$0 { tourSeen = true } })) {
+            TourView { tourSeen = true }
+        }
+        .sheet(isPresented: Binding(get: { model.recoveryCode != nil },
+                                    set: { if !$0 { model.dismissRecoveryCode() } })) {
+            RecoveryCodeSheet(model: model)
         }
         .resetVaultConfirm(isPresented: $showReset) {
             Task {

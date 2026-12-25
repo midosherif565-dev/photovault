@@ -20,6 +20,8 @@ struct SearchView: View {
     @State private var results: [VaultItem] = []
     @State private var indexing = true
     @State private var generation = 0
+    @State private var showSaveAlbum = false
+    @State private var albumName = ""
     @Namespace private var zoom
 
 
@@ -91,6 +93,15 @@ struct SearchView: View {
         // Settings used to be reachable only from the library tab.
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                if narrowed {
+                    CircleIconButton(symbol: "bookmark", size: 34) {
+                        albumName = query
+                        showSaveAlbum = true
+                    }
+                    .accessibilityLabel(T.albumSave)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 CircleIconButton(symbol: "gearshape", size: 34) {
                     showSettings = true
                 }
@@ -99,6 +110,21 @@ struct SearchView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model)
+        }
+        // A search worth keeping becomes an album that keeps matching, instead
+        // of a list frozen on the day it was saved.
+        .alert(T.albumSave, isPresented: $showSaveAlbum) {
+            TextField(T.albumName, text: $albumName)
+            Button(T.albumSaved) {
+                model.saveSmartAlbum(name: albumName,
+                                     query: query,
+                                     onlyFavorites: onlyFavorites,
+                                     onlyVideos: onlyVideos)
+                Theme.Haptics.success()
+            }
+            Button(T.cancel, role: .cancel) {}
+        } message: {
+            Text(T.albumEmpty)
         }
         // Always visible, never hidden by a scroll: this is the whole screen.
         .searchable(text: $query,

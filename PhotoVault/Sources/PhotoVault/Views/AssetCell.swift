@@ -92,6 +92,8 @@ struct AssetCell: View {
                             Text(text)
                                 .font(.system(size: 11, weight: .semibold))
                                 .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                                 .foregroundStyle(.white.opacity(0.9))
                                 .padding(.leading, 6)
                                 .padding(.bottom, 5)

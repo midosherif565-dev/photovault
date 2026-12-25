@@ -162,8 +162,10 @@ public final class KeychainKeyStore: KeyStore {
         ]
         let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw KeyStoreError.unexpectedStatus(updateStatus)
+        // An access control cannot be changed on an existing item: a slot
+        // written under the old flag has to be replaced, not updated.
+        if updateStatus != errSecItemNotFound {
+            SecItemDelete(baseQuery as CFDictionary)
         }
         var addQuery = baseQuery
         addQuery.merge(attributes) { _, new in new }
@@ -307,10 +309,15 @@ public final class KeychainBiometricKeyStore: BiometricKeyStore {
         ]
     }
 
+    /// `.biometryCurrentSet`, not `.userPresence`: the item is invalidated when
+    /// a finger is added or the face is enrolled again, so someone who knows the
+    /// device passcode and enrols their own face kills this slot instead of
+    /// opening it. The vault passcode remains the fallback, which is why this
+    /// can never lock the owner out of his own photos.
     private var accessControl: SecAccessControl? {
         SecAccessControlCreateWithFlags(nil,
                                         kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                        .userPresence,
+                                        .biometryCurrentSet,
                                         nil)
     }
 
@@ -336,8 +343,10 @@ public final class KeychainBiometricKeyStore: BiometricKeyStore {
         }
         let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw KeyStoreError.unexpectedStatus(updateStatus)
+        // An access control cannot be changed on an existing item: a slot
+        // written under the old flag has to be replaced, not updated.
+        if updateStatus != errSecItemNotFound {
+            SecItemDelete(baseQuery as CFDictionary)
         }
         var addQuery = baseQuery
         addQuery.merge(attributes) { _, new in new }

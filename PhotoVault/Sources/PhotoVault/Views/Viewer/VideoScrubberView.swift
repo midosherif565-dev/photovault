@@ -17,6 +17,11 @@ final class VideoScrubberView: UIView {
     private let track = UIView()
     private let played = UIView()
     private let thumb = UIView()
+    /// The frame under the thumb while dragging: a still that keeps up with the
+    /// finger, above the track where it cannot be covered by the hand.
+    private let bubble = UIView()
+    private let bubbleImage = UIImageView()
+    private let bubbleTime = UILabel()
     private let pan = UIPanGestureRecognizer()
     private let tap = UITapGestureRecognizer()
 
@@ -118,6 +123,50 @@ final class VideoScrubberView: UIView {
     }
 
     // MARK: - Attaching
+
+    private func installBubbleIfNeeded() {
+        guard bubble.superview == nil else { return }
+        bubble.backgroundColor = UIColor.black.withAlphaComponent(0.82)
+        bubble.layer.cornerRadius = 10
+        bubble.layer.masksToBounds = true
+        bubble.isHidden = true
+        bubble.isUserInteractionEnabled = false
+        bubbleImage.contentMode = .scaleAspectFill
+        bubbleImage.clipsToBounds = true
+        bubbleImage.layer.cornerRadius = 8
+        bubble.addSubview(bubbleImage)
+        bubbleTime.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        bubbleTime.textColor = .white
+        bubbleTime.textAlignment = .center
+        bubble.addSubview(bubbleTime)
+        addSubview(bubble)
+    }
+
+    private func requestPreview() {
+        let seconds = preview
+        SharedVideoPlayer.shared.preview(at: seconds) { [weak self] image in
+            guard let self, self.isScrubbing else { return }
+            self.showBubble(image: image, seconds: seconds)
+        }
+    }
+
+    private func showBubble(image: UIImage?, seconds: Double) {
+        installBubbleIfNeeded()
+        bubbleImage.image = image
+        bubbleTime.text = Format.clock(seconds)
+        bubble.isHidden = false
+        let size = CGSize(width: 128, height: 84)
+        var x = thumb.center.x - size.width / 2
+        x = min(max(x, 8), max(8, bounds.width - size.width - 8))
+        let y = max(4, track.frame.minY - size.height - 14)
+        bubble.frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+        bubbleImage.frame = CGRect(x: 4, y: 4, width: size.width - 8, height: size.height - 26)
+        bubbleTime.frame = CGRect(x: 4, y: size.height - 22, width: size.width - 8, height: 18)
+    }
+
+    private func hideBubble() {
+        bubble.isHidden = true
+    }
 
     func attach() {
         guard !attached else { return }
@@ -240,6 +289,7 @@ final class VideoScrubberView: UIView {
             isHidden = false
             onScrubStateChanged?(true)
             updateTarget(pan)
+            requestPreview()
         case .changed:
             guard isScrubbing else { return }
             updateTarget(pan)
@@ -247,6 +297,7 @@ final class VideoScrubberView: UIView {
             guard isScrubbing else { return }
             isScrubbing = false
             commitSeek()
+            hideBubble()
             onScrubStateChanged?(false)
             scheduleHide()
         default:
@@ -275,6 +326,10 @@ final class VideoScrubberView: UIView {
         preview = duration * Double(progress(at: pan.location(in: track).x))
         elapsedLabel.text = Format.clock(preview)
         layoutProgress()
+        // One coarse seek per movement, and the frame that comes back is the
+        // one drawn in the bubble. The zero tolerance seek is still the single
+        // one on release.
+        requestPreview()
     }
 
     private func commitSeek() {

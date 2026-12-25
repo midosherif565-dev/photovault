@@ -6,6 +6,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showChangePasscode = false
+    @State private var showExportArchive = false
+    @State private var showImportArchive = false
+    @State private var showProtection = false
+    @State private var showDuplicates = false
 
     private var autoLockTitle: String {
         switch Int(model.autoLockSeconds) {
@@ -31,6 +35,7 @@ struct SettingsView: View {
                     identityCard
                     securityCard
                     importCard
+                    archiveCard
                     storageCard
                     PrimaryButton(title: T.lockNow, symbol: "lock.fill") {
                         model.lockNow()
@@ -63,6 +68,19 @@ struct SettingsView: View {
             .sheet(isPresented: $showChangePasscode) {
                 ChangePasscodeView(model: model)
             }
+            .sheet(isPresented: $showExportArchive) {
+                ExportArchiveView(model: model)
+            }
+            .sheet(isPresented: $showImportArchive) {
+                ImportArchiveView(model: model)
+            }
+            .sheet(isPresented: $showProtection) {
+                NavigationStack { SecurityPageView(model: model) }
+            }
+            .sheet(isPresented: $showDuplicates) {
+                NavigationStack { DuplicateReviewView(model: model) }
+            }
+            .onAppear { model.refreshRecoveryStatus() }
             .alert(T.errorTitle,
                    isPresented: Binding(get: { settingsError != nil },
                                       set: { if !$0 { settingsError = nil } })) {
@@ -144,6 +162,16 @@ struct SettingsView: View {
                                     set: { Theme.Haptics.enabled = $0 }))
             Hairline(inset: 54)
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text(T.backupExclusionNote)
+                Text(T.captureNote)
+            }
+            .font(Theme.Text.caption)
+            .foregroundStyle(Theme.inkTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Theme.Space.m)
+            .padding(.bottom, Theme.Space.s)
+
             MenuRow(symbol: "clock", title: T.autoLock, value: autoLockTitle) {
                 ForEach([0, 30, 60, 300, 900], id: \.self) { seconds in
                     Button(autoLockTitle(for: seconds)) {
@@ -151,6 +179,49 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+        .background(VaultCardBackground())
+    }
+
+    /// The copy that survives the app being deleted, the phone being replaced
+    /// and the Apple ID changing: one sealed file, and the code that gets him
+    /// back into a vault whose passcode he forgot.
+    private var archiveCard: some View {
+        VStack(spacing: 0) {
+            SectionLabel(text: T.archiveSection)
+                .padding(.horizontal, Theme.Space.m)
+                .padding(.top, Theme.Space.m)
+                .padding(.bottom, Theme.Space.xs)
+
+            ActionRow(symbol: "lock.doc", title: T.exportArchive) {
+                showExportArchive = true
+            }
+
+            Hairline(inset: 54)
+
+            ActionRow(symbol: "arrow.down.doc", title: T.importArchive) {
+                showImportArchive = true
+            }
+
+            Hairline(inset: 54)
+
+            ActionRow(symbol: "shield.lefthalf.filled", title: T.protectionTitle) {
+                showProtection = true
+            }
+
+            Hairline(inset: 54)
+
+            ActionRow(symbol: "square.on.square", title: T.duplicatesTitle) {
+                showDuplicates = true
+            }
+
+            Text(T.archiveCaveat)
+                .font(Theme.Text.caption)
+                .foregroundStyle(Theme.inkTertiary)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Theme.Space.m)
+                .padding(.vertical, Theme.Space.s)
         }
         .background(VaultCardBackground())
     }

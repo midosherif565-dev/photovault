@@ -117,6 +117,20 @@ final class AppModel: ObservableObject {
     /// How many files the last open had to recover from the media folder. Read
     /// by the open's completion, which turns it into a notice.
     @Published private(set) var recoveredCount = 0
+
+    // MARK: - Archive, recovery code, albums, duplicates
+
+    /// The finished `.pvault` file the share sheet is about to hand out. Nil
+    /// until an export finishes, and cleared when the sheet closes, because the
+    /// file in tmp is deleted with it.
+    @Published var archiveURL: URL?
+    @Published var archiveWorking = false
+    /// Shown exactly once, at setup. Only the wrapped form is ever written.
+    @Published var recoveryCode: String?
+    @Published private(set) var recoveryIsSetUp = false
+    @Published private(set) var smartAlbums: [SmartAlbum] = []
+    @Published private(set) var duplicateGroups: [DuplicateGroup] = []
+    @Published private(set) var duplicateScanning = false
     private var hasReconciled = false
     private var lastPurge: Date = .distantPast
 
@@ -577,6 +591,10 @@ final class AppModel: ObservableObject {
             let key = try await resolveKey(passcode: passcode)
             let ticket = await beginOpen()
             await openVault(with: key, ticket: ticket)
+            // The code that gets him back in is made here, on the day the vault
+            // is created, and never again: it is shown once and only its
+            // wrapped form stays on disk.
+            await makeRecoveryCodeIfNeeded()
         } catch {
             await MainActor.run {
                 self.startupFailure = Self.message(for: error)
@@ -1419,6 +1437,248 @@ final class AppModel: ObservableObject {
                              capturedAt: nil,
                              libraryIdentifier: pick.itemIdentifier,
                              isLivePhoto: isLivePhoto)
+    }
+}
+
+// MARK: - Encrypted archive, recovery code, smart albums, duplicates
+
+extension AppModel {
+
+    var vaultIsEmpty: Bool { items.isEmpty }
+
+    private var recoveryFileURL: URL? {
+        paths?.root.appendingPathComponent(RecoveryKeyFile.fileName, isDirectory: false)
+    }
+
+    private func archiveStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmm"
+        return formatter.string(from: Date())
+    }
+
+    // MARK: Archive
+
+    /// Writes the whole library into one sealed file. Media leaves the vault
+    /// decrypted and is encrypted again on the way back in, so the archive
+    /// opens on a phone whose Keychain has never held this vault's key. That is
+    /// the whole point: this is the copy that survives a deleted app.
+    func exportArchive(password: String) async {
+        guard let store = store else { return }
+        await MainActor.run {
+            self.archiveWorking = true
+            self.settingsResult = nil
+        }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PhotoVault-\(archiveStamp()).pvault", isDirectory: false)
+        try? FileManager.default.removeItem(at: url)
+        let outcome: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    _ = try VaultArchive.export(store: store, password: password, to: url)
+                    continuation.resume(returning: nil)
+                } catch {
+                    continuation.resume(returning: error)
+                }
+            }
+        }
+        await MainActor.run {
+            self.archiveWorking = false
+            if let outcome {
+                self.settingsResult = Self.message(for: outcome)
+            } else {
+                self.archiveURL = url
+                self.settingsResult = T.archiveReady
+            }
+        }
+    }
+
+    /// Refused unless the vault on this phone is empty: a restore that mixed
+    /// into an existing library would either collide with it or overwrite it.
+    func importArchive(from url: URL, password: String) async -> String? {
+        guard let paths, let masterKey else { return T.archiveNeedsOpenVault }
+        guard items.isEmpty else { return T.archiveNeedsEmptyVault }
+        await MainActor.run { self.archiveWorking = true }
+        let outcome: Result<Int, Error> = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Int, Error>, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let count = try VaultArchive.importArchive(at: url,
+                                                               password: password,
+                                                               into: paths,
+                                                               masterKey: masterKey)
+                    continuation.resume(returning: .success(count))
+                } catch {
+                    continuation.resume(returning: .failure(error))
+                }
+            }
+        }
+        return await MainActor.run {
+            self.archiveWorking = false
+            switch outcome {
+            case .success(let count):
+                self.reload()
+                self.refreshRecoveryStatus()
+                self.settingsResult = T.archiveImported(count)
+                return nil
+            case .failure(let error):
+                return Self.message(for: error)
+            }
+        }
+    }
+
+    func clearArchiveFile() {
+        if let url = archiveURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        archiveURL = nil
+    }
+
+    // MARK: Recovery code
+
+    func refreshRecoveryStatus() {
+        guard let url = recoveryFileURL else {
+            recoveryIsSetUp = false
+            return
+        }
+        recoveryIsSetUp = FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// Made once, at vault creation. If the file is already there the code has
+    /// been shown before and is not shown again: there is no second look, which
+    /// is the honest reason the setup screen makes him write it down.
+    func makeRecoveryCodeIfNeeded() async {
+        guard let url = recoveryFileURL, let masterKey else { return }
+        if FileManager.default.fileExists(atPath: url.path) {
+            await MainActor.run { self.recoveryIsSetUp = true }
+            return
+        }
+        let code = RecoveryCode.generate()
+        let outcome: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try RecoveryKeyFile.wrap(dek: masterKey, code: code).write(to: url)
+                    continuation.resume(returning: nil)
+                } catch {
+                    continuation.resume(returning: error)
+                }
+            }
+        }
+        await MainActor.run {
+            if outcome == nil {
+                self.recoveryIsSetUp = true
+                self.recoveryCode = code
+            }
+        }
+    }
+
+    func dismissRecoveryCode() {
+        recoveryCode = nil
+    }
+
+    /// The way back in with no passcode: the code unwraps the vault key, the
+    /// same key is rewrapped under a new passcode, and the vault opens with it.
+    /// Nothing is re-encrypted, because the key did not change.
+    func recover(code: String, newPasscode: String) async -> String? {
+        guard let url = recoveryFileURL else { return T.recoveryNoVault }
+        guard PasscodeRule.isValid(newPasscode) else { return T.passcodeWeak }
+        let outcome: Result<SymmetricKey, Error> = await withCheckedContinuation { (continuation: CheckedContinuation<Result<SymmetricKey, Error>, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    guard let file = try RecoveryKeyFile.load(from: url) else { throw RecoveryError.notSetUp }
+                    continuation.resume(returning: .success(try file.unwrap(code: code)))
+                } catch {
+                    continuation.resume(returning: .failure(error))
+                }
+            }
+        }
+        switch outcome {
+        case .failure(let error):
+            return Self.message(for: error)
+        case .success(let key):
+            do {
+                try await rewrapKey(key, passcode: newPasscode)
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            try self.lock.adoptPasscode(newPasscode)
+                            continuation.resume(returning: ())
+                        } catch {
+                            continuation.resume(throwing: error)
+                        }
+                    }
+                }
+                let ticket = await beginOpen()
+                await openVault(with: key, ticket: ticket)
+                await MainActor.run {
+                    self.lockMessage = nil
+                    self.startupFailure = nil
+                    self.lockState = self.lock.state
+                }
+                return nil
+            } catch {
+                return Self.message(for: error)
+            }
+        }
+    }
+
+    // MARK: Smart albums
+
+    private func albumStore() -> SmartAlbumStore? {
+        guard let paths, let masterKey else { return nil }
+        return SmartAlbumStore(fileURL: paths.root.appendingPathComponent("smart-albums.bin", isDirectory: false),
+                               key: masterKey)
+    }
+
+    func loadSmartAlbums() {
+        guard let store = albumStore() else { return }
+        smartAlbums = (try? store.load()) ?? []
+    }
+
+    func saveSmartAlbum(name: String, query: String, onlyFavorites: Bool, onlyVideos: Bool) {
+        guard let store = albumStore() else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let album = SmartAlbum(name: trimmed.isEmpty ? query : trimmed,
+                               query: query,
+                               onlyFavorites: onlyFavorites,
+                               onlyVideos: onlyVideos)
+        if let albums = try? store.add(album) {
+            smartAlbums = albums
+        }
+    }
+
+    func deleteSmartAlbum(id: UUID) {
+        guard let store = albumStore() else { return }
+        if let albums = try? store.remove(id: id) {
+            smartAlbums = albums
+        }
+    }
+
+    func items(in album: SmartAlbum) -> [VaultItem] {
+        album.apply(to: items)
+    }
+
+    // MARK: Duplicates
+
+    func clearDuplicateGroups() {
+        duplicateGroups = []
+    }
+
+    /// Reports only. Nothing is deleted here, and nothing is deleted later
+    /// without the review screen's explicit confirmation.
+    func scanForDuplicates() async {
+        guard let store = store else { return }
+        await MainActor.run { self.duplicateScanning = true }
+        let found: [DuplicateGroup] = await withCheckedContinuation { (continuation: CheckedContinuation<[DuplicateGroup], Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: (try? DuplicateScanner.groups(in: store)) ?? [])
+            }
+        }
+        await MainActor.run {
+            self.duplicateGroups = found
+            self.duplicateScanning = false
+        }
     }
 }
 
