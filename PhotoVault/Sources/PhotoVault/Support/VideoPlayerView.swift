@@ -1,4 +1,5 @@
 import AVKit
+import AVFoundation
 import SwiftUI
 
 struct VideoPlayerView: UIViewControllerRepresentable {
