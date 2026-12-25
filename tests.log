@@ -1,0 +1,1350 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test -project PhotoVault.xcodeproj -scheme PhotoVault -configuration Debug -destination id=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F -derivedDataPath /Users/runner/work/_temp/dd-test CODE_SIGNING_ALLOWED=NO
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F, OS:26.5, name:iPhone 17 Pro }
+{ platform:iOS Simulator, arch:x86_64, id:8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F, OS:26.5, name:iPhone 17 Pro }
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (3 targets)
+    Target 'VaultCoreTests' in project 'PhotoVault'
+        ➜ Explicit dependency on target 'VaultCore' in project 'PhotoVault'
+        ➜ Explicit dependency on target 'PhotoVault' in project 'PhotoVault'
+    Target 'PhotoVault' in project 'PhotoVault'
+        ➜ Explicit dependency on target 'VaultCore' in project 'PhotoVault'
+    Target 'VaultCore' in project 'PhotoVault' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool -V
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+Build description signature: 858f5883e98d58f843f4df62731e6196
+Build description path: /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/XCBuildData/858f5883e98d58f843f4df62731e6196.xcbuilddata
+ClangStatCache /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk /Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -o /Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache
+
+CreateBuildDirectory /Users/runner/work/_temp/dd-test/Build/Products
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd-test/Build/Products
+
+CreateBuildDirectory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault-cb636dd0fda340206e393008e5c1511d-VFS-iphonesimulator/all-product-headers.yaml
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault-cb636dd0fda340206e393008e5c1511d-VFS-iphonesimulator/all-product-headers.yaml
+
+CreateBuildDirectory /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator
+
+CreateBuildDirectory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+    cd /Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    builtin-create-build-directory /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/empty-VaultCoreTests.plist (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/empty-VaultCoreTests.plist
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests.hmap (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests.DependencyStaticMetadataFileList (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests.DependencyMetadataFileList (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-project-headers.hmap (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-own-target-headers.hmap (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-generated-files.hmap (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-all-target-headers.hmap (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-all-non-framework-target-headers.hmap (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/VaultCoreTests-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests_const_extract_protocols.json (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests.SwiftFileList (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests.SwiftConstValuesFileList (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests.LinkFileList (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests-OutputFileMap.json (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCoreTests.build/Objects-normal/arm64/VaultCoreTests-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.hmap (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.DependencyStaticMetadataFileList (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.DependencyMetadataFileList (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-project-headers.hmap (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-own-target-headers.hmap (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-generated-files.hmap (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-all-target-headers.hmap (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-all-non-framework-target-headers.hmap (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Script-9EB215AADBE5CC8D1EAEB720.sh (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Script-9EB215AADBE5CC8D1EAEB720.sh
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore_const_extract_protocols.json (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftFileList (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftConstValuesFileList (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.LinkFileList (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-OutputFileMap.json (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-OutputFileMap.json
+
+MkDir /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/PlugIns/VaultCoreTests.xctest (in target 'VaultCoreTests' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /bin/mkdir -p /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/PlugIns/VaultCoreTests.xctest
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault.hmap (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault.DependencyStaticMetadataFileList (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault.DependencyMetadataFileList (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-project-headers.hmap (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-own-target-headers.hmap (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-generated-files.hmap (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-all-target-headers.hmap (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-all-non-framework-target-headers.hmap (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-DebugDylibPath-normal-arm64.txt (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-DebugDylibPath-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-DebugDylibInstallName-normal-arm64.txt (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-DebugDylibInstallName-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault_const_extract_protocols.json (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.SwiftFileList (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.SwiftConstValuesFileList (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.LinkFileList (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-OutputFileMap.json (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    write-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-OutputFileMap.json
+
+MkDir /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/PlugIns (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /bin/mkdir -p /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/PlugIns
+
+MkDir /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /bin/mkdir -p /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+MkDir /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /bin/mkdir -p /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app
+
+SwiftDriver VaultCore normal arm64 com.apple.xcode.tools.swift.compiler (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name VaultCore -Onone @/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd-test/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -c -j5 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault-cb636dd0fda340206e393008e5c1511d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-Swift.h -working-directory /Users/runner/work/_temp/src/PhotoVault -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_SwiftConcurrencyShims-DWOLBEB9X6R2YZ2YH9HNDN86I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/ptrauth-D2OKPILZMWM1BPS5XJJ3EOSNM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_stddef-QM6L9OAV59B0XV89G1LN9OUO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_AvailabilityInternal-3UJ76ND4NAPQTBCRRWVACWHPF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/SwiftShims-EZMO6V2GHUBXW08QY1NSKS5G0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/ptrcheck-6N9MWULNE9QKQPGQR9WCB8FZC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_stdarg-5XSJOZJ6VXPR7YQAKIFZBXWS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_float-1KKZER7XHDI97QM32QAZX3AG9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_stdbool-C3FVNKQ1S22GUBOUX55NB4KE2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_DarwinFoundation1-3250OHTIHZFZTL02XUG5HSEY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_limits-O9TH9M8M3FRSP8KQ8H71M8RB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_DarwinFoundation2-8099PRFR6AE66SBH4YZ2MK2NF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/ExtensionFoundation-8HMINW3OFSEPV4628A52BLFAX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_stdint-3GUWP69MPN8SPSEBGT79WQ6NR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/sys_types-1Q12IR448W3PMNOJWKC6NONTQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_tgmath-2KSZKXEP4PK3FEF3I8CSWWC2K.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_intrinsics-8LHX7AB03E4ANDINJ35NWFN5T.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_DarwinFoundation3-EW3IZ9NCF3A650G20C4163I6L.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_stdatomic-5RCQK3NKAML9U6KTWDJA7XZ8M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_Builtin_inttypes-EGEZ09IVKDAH7Y4MG9H0YBAQY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Darwin-E20T070IJ7XPSUR9EH1BVAX4Z.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/simd-3O97X459YHWUOC203F8EULSZS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/ObjectiveC-8D8RAQTNYTQX8BOHQ06P3BW21.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/MachO-LSWSDR4LCW82X6NRHPOCZGMP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/os_object-2DZPCQKLT5Y88IKI5Z2IPPML3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/os_workgroup-A893ZXJ6CTJQT1I5XU1VR2PWY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Dispatch-8G3GWUVU795MYUABGVEXOFLO5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/XPC-5AUZ8502KN3IX0K25KV0C2Q1Y.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreFoundation-BD6648XM4BQXTW5ZU4KZREBM1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/dnssd-9JTAJVPBT1HZW7RWGAPYVP7TZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/os-DUJNOTO702UCSACSXOLUZ6SG5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CFNetwork-9TWXXSMO7SP6X8NG5Q3W6RSZ9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreAudioTypes-BBSRTZSAL0PRFN5K16ZCA6BR3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Security-75CZOOYM0ZHJGJYS6SD3HQGTM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreGraphics-8EJ7DKNT67N8QQZ4V462COMNA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreAudio-ADSST1IL6VP05C3NN1F5ICO4L.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Foundation-AJRGGIBH4CCU5BGX9W5S09OKI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/ImageIO-5LGYFPU8P06CP1ZVA6NWFZJZZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/OSLog-6FLIW1LJXKKLK0B20SOCGQZA8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreMIDI-9V0FSHQN7QW61YVSN7HIFPGUV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Network-6SF6EJFJ7PSYMKKCXDYIHNBN7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/_LocationEssentials-6LKHXBH03ZTF25HHJF175T1H5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/LocalAuthentication-6RUY1N2A8Q1D950CD8L6OHP0G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/IOSurface-7A30RJQSWGDJX8ADFGTRZGJWC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreLocation-CVOUD4T7IWSPDQ35LDDTDSUKR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/UniformTypeIdentifiers-5JJ2Z38NAXUG7HY0O2E5M99LE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/OpenGLES-BLXK1XM2HP0EEI7ZY4F4BMQZF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/AudioToolbox-EYML17DJAWFDYC2H4NV8SA9TE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/AVRouting-B72YFGD5TEEHEKFS8GDQXC6DC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Metal-9HTWQW67EZD4RQZS3NEZHRDJQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreVideo-E5X0C2BFI88F4TYDOFGVL0728.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreImage-7MA4XKS0E84Z1RKSRX482NZ4A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/QuartzCore-BPG82MT4CNT4SA0E2ZS62H0UA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreMedia-AYHJCA6ANVPVO6YKVRBQTBG45.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/AVFAudio-8JRYKVC23Z1T3LNTO0JEU6WU2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/MediaToolbox-9NPZA45WN5DUWLHP9ZA9ZWCMB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/AVFoundation-2FM6N6ZCGV7INMDZBWF8M8D3I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Photos-1Q9KSUNQXYGG12A2476UWI2SP.pcm
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ VaultCore (in target 'VaultCore' from project 'PhotoVault')
+
+EmitSwiftModule normal arm64 (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ SmartAlbums.swift,\ StorageReport.swift,\ VaultArchive.swift,\ VaultCipher.swift,\ VaultIndex.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/SmartAlbums.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/StorageReport.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Archive/VaultArchive.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/VaultCipher.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultIndex.swift (in target 'VaultCore' from project 'PhotoVault')
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/SmartAlbums.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/StorageReport.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Archive/VaultArchive.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/VaultCipher.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultIndex.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ ActivityLog.swift,\ ChunkedFileFormat.swift,\ FileProtection.swift,\ ImportCoordinator.swift,\ ImportQueue.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/ActivityLog.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/ChunkedFileFormat.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/FileProtection.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Import/ImportCoordinator.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Import/ImportQueue.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/ActivityLog.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/ChunkedFileFormat.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/FileProtection.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Import/ImportCoordinator.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Import/ImportQueue.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ VaultItem.swift,\ VaultPaths.swift,\ VaultRangeReader.swift,\ VaultSettings.swift,\ VaultStore.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultItem.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultPaths.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/VaultRangeReader.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Settings/VaultSettings.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultStore.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultItem.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultPaths.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/VaultRangeReader.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Settings/VaultSettings.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/VaultStore.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ LockController.swift,\ MediaProbe.swift,\ PasscodeHasher.swift,\ PhotoLibraryService.swift,\ RecoveryCode.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Security/LockController.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/PasscodeHasher.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/PhotoLibraryService.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Archive/RecoveryCode.swift (in target 'VaultCore' from project 'PhotoVault')
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Security/LockController.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+/Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift:174:30: warning: 'creationDate' was deprecated in iOS 16.0: Use load(.creationDate) instead
+        creationDate = asset.creationDate?.dateValue
+                             ^
+/Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift:174:44: warning: 'dateValue' was deprecated in iOS 16.0: Use load(.dateValue) instead
+        creationDate = asset.creationDate?.dateValue
+                                           ^
+/Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift:175:30: warning: 'tracks(withMediaType:)' was deprecated in iOS 16.0: Use loadTracks(withMediaType:) instead
+        if let track = asset.tracks(withMediaType: .video).first {
+                             ^
+/Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift:176:30: warning: 'naturalSize' was deprecated in iOS 16.0: Use load(.naturalSize) instead
+            let size = track.naturalSize.applying(track.preferredTransform)
+                             ^
+/Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift:176:57: warning: 'preferredTransform' was deprecated in iOS 16.0: Use load(.preferredTransform) instead
+            let size = track.naturalSize.applying(track.preferredTransform)
+                                                        ^
+/Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/MediaProbe.swift:190:39: warning: 'copyCGImage(at:actualTime:)' was deprecated in iOS 18.0: Use generateCGImageAsynchronouslyForTime:completionHandler: instead
+        if let image = try? generator.copyCGImage(at: moment, actualTime: nil) {
+                                      ^
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/PasscodeHasher.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Media/PhotoLibraryService.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Archive/RecoveryCode.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ ImportSpace.swift,\ IncrementalIndex.swift,\ KeySlots.swift,\ KeyStore.swift,\ KeychainPasscodeStore.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/ImportSpace.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/IncrementalIndex.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/KeySlots.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/KeyStore.swift /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Security/KeychainPasscodeStore.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/ImportSpace.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Storage/IncrementalIndex.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/KeySlots.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Crypto/KeyStore.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/VaultCore/Security/KeychainPasscodeStore.swift (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for VaultCore (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftDriver\ Compilation\ Requirements VaultCore normal arm64 com.apple.xcode.tools.swift.compiler (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name VaultCore -Onone @/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd-test/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -c -j5 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault-cb636dd0fda340206e393008e5c1511d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-Swift.h -working-directory /Users/runner/work/_temp/src/PhotoVault -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling ImportSpace.swift, IncrementalIndex.swift, KeySlots.swift, KeyStore.swift, KeychainPasscodeStore.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftDriverJobDiscovery normal arm64 Compiling VaultItem.swift, VaultPaths.swift, VaultRangeReader.swift, VaultSettings.swift, VaultStore.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftDriverJobDiscovery normal arm64 Compiling ActivityLog.swift, ChunkedFileFormat.swift, FileProtection.swift, ImportCoordinator.swift, ImportQueue.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftMergeGeneratedHeaders /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources/VaultCore-Swift.h /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-Swift.h (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-Swift.h -o /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources/VaultCore-Swift.h
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftdoc (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftdoc /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftmodule (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftmodule /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.abi.json (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.abi.json /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftsourceinfo (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftsourceinfo /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal arm64 Compiling SmartAlbums.swift, StorageReport.swift, VaultArchive.swift, VaultCipher.swift, VaultIndex.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftDriverJobDiscovery normal arm64 Compiling LockController.swift, MediaProbe.swift, PasscodeHasher.swift, PhotoLibraryService.swift, RecoveryCode.swift (in target 'VaultCore' from project 'PhotoVault')
+
+SwiftDriver\ Compilation VaultCore normal arm64 com.apple.xcode.tools.swift.compiler (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name VaultCore -Onone @/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd-test/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -c -j5 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault-cb636dd0fda340206e393008e5c1511d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore-Swift.h -working-directory /Users/runner/work/_temp/src/PhotoVault -experimental-emit-module-separately -disable-cmo
+
+Libtool /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/libVaultCore.a normal (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool -static -arch_only arm64 -D -syslibroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -L/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.LinkFileList -dependency_info /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore_libtool_dependency_info.dat -o /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/libVaultCore.a
+
+PhaseScriptExecution Copy\ Swift\ Objective-C\ Interface\ Header /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Script-9EB215AADBE5CC8D1EAEB720.sh (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    export ACTION\=build
+    export AD_HOC_CODE_SIGNING_ALLOWED\=YES
+    export ALLOW_BUILD_REQUEST_OVERRIDES\=NO
+    export ALLOW_TARGET_PLATFORM_SPECIALIZATION\=NO
+    export ALTERNATE_GROUP\=staff
+    export ALTERNATE_MODE\=u+w,go-w,a+rX
+    export ALTERNATE_OWNER\=runner
+    export ALTERNATIVE_DISTRIBUTION_WEB\=NO
+    export ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES\=NO
+    export ALWAYS_SEARCH_USER_PATHS\=NO
+    export ALWAYS_USE_SEPARATE_HEADERMAPS\=NO
+    export ANDROID_DEPLOYMENT_TARGET\=21.0
+    export APPLICATION_EXTENSION_API_ONLY\=NO
+    export APPLY_RULES_IN_COPY_FILES\=NO
+    export APPLY_RULES_IN_COPY_HEADERS\=NO
+    export APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING\=YES
+    export ARCHS\=arm64
+    export ARCHS_BASE\=arm64
+    export ARCHS_STANDARD\=arm64\ x86_64
+    export ARCHS_STANDARD_32_64_BIT\=arm64\ x86_64
+    export ARCHS_STANDARD_64_BIT\=arm64\ x86_64
+    export ARCHS_STANDARD_INCLUDING_64_BIT\=arm64\ x86_64
+    export ARCHS_UNIVERSAL_IPHONE_OS\=arm64\ x86_64
+    export ASSETCATALOG_FILTER_FOR_DEVICE_MODEL\=iPhone18,1
+    export ASSETCATALOG_FILTER_FOR_DEVICE_OS_VERSION\=26.5
+    export ASSETCATALOG_FILTER_FOR_THINNING_DEVICE_CONFIGURATION\=iPhone18,1
+    export AUTOMATICALLY_MERGE_DEPENDENCIES\=NO
+    export AUTOMATION_APPLE_EVENTS\=NO
+    export AVAILABLE_PLATFORMS\=android\ appletvos\ appletvsimulator\ driverkit\ freebsd\ iphoneos\ iphonesimulator\ linux\ macosx\ none\ openbsd\ qnx\ watchos\ watchsimulator\ webassembly\ xros\ xrsimulator
+    export BUILD_ACTIVE_RESOURCES_ONLY\=YES
+    export BUILD_COMPONENTS\=headers\ build
+    export BUILD_DIR\=/Users/runner/work/_temp/dd-test/Build/Products
+    export BUILD_LIBRARY_FOR_DISTRIBUTION\=NO
+    export BUILD_ONLY_KNOWN_LOCALIZATIONS\=NO
+    export BUILD_ROOT\=/Users/runner/work/_temp/dd-test/Build/Products
+    export BUILD_STYLE\=
+    export BUILD_VARIANTS\=normal
+    export BUILT_PRODUCTS_DIR\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator
+    export BUNDLE_CONTENTS_FOLDER_PATH_deep\=Contents/
+    export BUNDLE_EXECUTABLE_FOLDER_NAME_deep\=MacOS
+    export BUNDLE_EXTENSIONS_FOLDER_PATH\=Extensions
+    export BUNDLE_FORMAT\=shallow
+    export BUNDLE_FRAMEWORKS_FOLDER_PATH\=Frameworks
+    export BUNDLE_PLUGINS_FOLDER_PATH\=PlugIns
+    export BUNDLE_PRIVATE_HEADERS_FOLDER_PATH\=PrivateHeaders
+    export BUNDLE_PUBLIC_HEADERS_FOLDER_PATH\=Headers
+    export CACHE_ROOT\=/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/C/com.apple.DeveloperTools/26.6-17F113/Xcode
+    export CCHROOT\=/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/C/com.apple.DeveloperTools/26.6-17F113/Xcode
+    export CHMOD\=/bin/chmod
+    export CHOWN\=chown
+    export CLANG_ANALYZER_NONNULL\=YES
+    export CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION\=YES_AGGRESSIVE
+    export CLANG_CACHE_FINE_GRAINED_OUTPUTS\=YES
+    export CLANG_CXX_LANGUAGE_STANDARD\=gnu++14
+    export CLANG_CXX_LIBRARY\=libc++
+    export CLANG_ENABLE_EXPLICIT_MODULES\=YES
+    export CLANG_ENABLE_MODULES\=YES
+    export CLANG_ENABLE_MODULE_DEBUGGING\=NO
+    export CLANG_ENABLE_OBJC_ARC\=YES
+    export CLANG_ENABLE_OBJC_WEAK\=YES
+    export CLANG_MODULES_BUILD_SESSION_FILE\=/Users/runner/work/_temp/dd-test/ModuleCache.noindex/Session.modulevalidation
+    export CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING\=YES
+    export CLANG_WARN_BOOL_CONVERSION\=YES
+    export CLANG_WARN_COMMA\=YES
+    export CLANG_WARN_CONSTANT_CONVERSION\=YES
+    export CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS\=YES
+    export CLANG_WARN_DIRECT_OBJC_ISA_USAGE\=YES_ERROR
+    export CLANG_WARN_DOCUMENTATION_COMMENTS\=YES
+    export CLANG_WARN_EMPTY_BODY\=YES
+    export CLANG_WARN_ENUM_CONVERSION\=YES
+    export CLANG_WARN_INFINITE_RECURSION\=YES
+    export CLANG_WARN_INT_CONVERSION\=YES
+    export CLANG_WARN_NON_LITERAL_NULL_CONVERSION\=YES
+    export CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF\=YES
+    export CLANG_WARN_OBJC_LITERAL_CONVERSION\=YES
+    export CLANG_WARN_OBJC_ROOT_CLASS\=YES_ERROR
+    export CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER\=YES
+    export CLANG_WARN_RANGE_LOOP_ANALYSIS\=YES
+    export CLANG_WARN_STRICT_PROTOTYPES\=YES
+    export CLANG_WARN_SUSPICIOUS_MOVE\=YES
+    export CLANG_WARN_UNGUARDED_AVAILABILITY\=YES_AGGRESSIVE
+    export CLANG_WARN_UNREACHABLE_CODE\=YES
+    export CLANG_WARN__DUPLICATE_METHOD_MATCH\=YES
+    export CLASS_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/JavaClasses
+    export CLEAN_PRECOMPS\=YES
+    export CLONE_HEADERS\=NO
+    export CODESIGNING_FOLDER_PATH\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/libVaultCore.a
+    export CODE_SIGNING_ALLOWED\=NO
+    export CODE_SIGNING_REQUIRED\=NO
+    export CODE_SIGN_CONTEXT_CLASS\=XCiPhoneSimulatorCodeSignContext
+    export CODE_SIGN_IDENTITY\=-
+    export CODE_SIGN_INJECT_BASE_ENTITLEMENTS\=YES
+    export COLOR_DIAGNOSTICS\=NO
+    export COMBINE_HIDPI_IMAGES\=NO
+    export COMPILATION_CACHE_CAS_PATH\=/Users/runner/work/_temp/dd-test/CompilationCache.noindex
+    export COMPILATION_CACHE_KEEP_CAS_DIRECTORY\=YES
+    export COMPILER_INDEX_STORE_ENABLE\=Default
+    export COMPOSITE_SDK_DIRS\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/CompositeSDKs
+    export COMPRESS_PNG_FILES\=YES
+    export CONFIGURATION\=Debug
+    export CONFIGURATION_BUILD_DIR\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator
+    export CONFIGURATION_TEMP_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator
+    export COPYING_PRESERVES_HFS_DATA\=NO
+    export COPY_HEADERS_RUN_UNIFDEF\=NO
+    export COPY_PHASE_STRIP\=NO
+    export CORRESPONDING_DEVICE_PLATFORM_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform
+    export CORRESPONDING_DEVICE_PLATFORM_NAME\=iphoneos
+    export CORRESPONDING_DEVICE_SDK_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
+    export CORRESPONDING_DEVICE_SDK_NAME\=iphoneos26.5
+    export CP\=/bin/cp
+    export CREATE_INFOPLIST_SECTION_IN_BINARY\=NO
+    export CURRENT_ARCH\=undefined_arch
+    export CURRENT_PROJECT_VERSION\=31
+    export CURRENT_VARIANT\=normal
+    export DEAD_CODE_STRIPPING\=YES
+    export DEBUGGING_SYMBOLS\=YES
+    export DEBUG_INFORMATION_FORMAT\=dwarf
+    export DEBUG_INFORMATION_VERSION\=compiler-default
+    export DEFAULT_COMPILER\=com.apple.compilers.llvm.clang.1_0
+    export DEFAULT_DEXT_INSTALL_PATH\=/System/Library/DriverExtensions
+    export DEFAULT_KEXT_INSTALL_PATH\=/System/Library/Extensions
+    export DEFINES_MODULE\=YES
+    export DEPLOYMENT_LOCATION\=NO
+    export DEPLOYMENT_POSTPROCESSING\=NO
+    export DEPLOYMENT_TARGET_SETTING_NAME\=IPHONEOS_DEPLOYMENT_TARGET
+    export DEPLOYMENT_TARGET_SUGGESTED_VALUES\=12.0\ 12.1\ 12.2\ 12.3\ 12.4\ 13.0\ 13.1\ 13.2\ 13.3\ 13.4\ 13.5\ 13.6\ 14.0\ 14.1\ 14.2\ 14.3\ 14.4\ 14.5\ 14.6\ 14.7\ 15.0\ 15.1\ 15.2\ 15.3\ 15.4\ 15.5\ 15.6\ 16.0\ 16.1\ 16.2\ 16.3\ 16.4\ 16.5\ 16.6\ 17.0\ 17.1\ 17.2\ 17.3\ 17.4\ 17.5\ 17.6\ 18.0\ 18.1\ 18.2\ 18.3\ 18.4\ 18.5\ 18.6\ 26.0\ 26.2\ 26.3\ 26.4\ 26.5
+    export DERIVED_FILES_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources
+    export DERIVED_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources
+    export DERIVED_SOURCES_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources
+    export DEVELOPER_APPLICATIONS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Applications
+    export DEVELOPER_BIN_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/usr/bin
+    export DEVELOPER_DIR\=/Applications/Xcode_26.6.app/Contents/Developer
+    export DEVELOPER_FRAMEWORKS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Library/Frameworks
+    export DEVELOPER_FRAMEWORKS_DIR_QUOTED\=/Applications/Xcode_26.6.app/Contents/Developer/Library/Frameworks
+    export DEVELOPER_LIBRARY_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Library
+    export DEVELOPER_SDK_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs
+    export DEVELOPER_TOOLS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Tools
+    export DEVELOPER_USR_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/usr
+    export DEVELOPMENT_LANGUAGE\=en
+    export DIAGNOSE_MISSING_TARGET_DEPENDENCIES\=YES
+    export DIFF\=/usr/bin/diff
+    export DONT_GENERATE_INFOPLIST_FILE\=NO
+    export DSTROOT\=/tmp/PhotoVault.dst
+    export DT_TOOLCHAIN_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain
+    export DUMP_DEPENDENCIES\=NO
+    export DUMP_DEPENDENCIES_OUTPUT_PATH\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-BuildDependencyInfo.json
+    export DWARF_DSYM_FILE_NAME\=libVaultCore.a.dSYM
+    export DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT\=NO
+    export DWARF_DSYM_FOLDER_PATH\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator
+    export DYNAMIC_LIBRARY_EXTENSION\=dylib
+    export EAGER_COMPILATION_ALLOW_SCRIPTS\=NO
+    export EAGER_LINKING\=NO
+    export EFFECTIVE_PLATFORM_NAME\=-iphonesimulator
+    export EFFECTIVE_SWIFT_VERSION\=5
+    export EMBEDDED_CONTENT_CONTAINS_SWIFT\=NO
+    export EMBED_ASSET_PACKS_IN_PRODUCT_BUNDLE\=NO
+    export ENABLE_APP_SANDBOX\=NO
+    export ENABLE_CODE_COVERAGE\=YES
+    export ENABLE_COHORT_ARCHS\=NO
+    export ENABLE_CPLUSPLUS_BOUNDS_SAFE_BUFFERS\=NO
+    export ENABLE_C_BOUNDS_SAFETY\=NO
+    export ENABLE_DEFAULT_HEADER_SEARCH_PATHS\=YES
+    export ENABLE_DEFAULT_SEARCH_PATHS\=YES
+    export ENABLE_ENHANCED_SECURITY\=NO
+    export ENABLE_HARDENED_RUNTIME\=NO
+    export ENABLE_HEADER_DEPENDENCIES\=YES
+    export ENABLE_INCOMING_NETWORK_CONNECTIONS\=NO
+    export ENABLE_ON_DEMAND_RESOURCES\=NO
+    export ENABLE_OUTGOING_NETWORK_CONNECTIONS\=NO
+    export ENABLE_POINTER_AUTHENTICATION\=NO
+    export ENABLE_PREVIEWS\=NO
+    export ENABLE_RESOURCE_ACCESS_AUDIO_INPUT\=NO
+    export ENABLE_RESOURCE_ACCESS_BLUETOOTH\=NO
+    export ENABLE_RESOURCE_ACCESS_CALENDARS\=NO
+    export ENABLE_RESOURCE_ACCESS_CAMERA\=NO
+    export ENABLE_RESOURCE_ACCESS_CONTACTS\=NO
+    export ENABLE_RESOURCE_ACCESS_LOCATION\=NO
+    export ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY\=NO
+    export ENABLE_RESOURCE_ACCESS_PRINTING\=NO
+    export ENABLE_RESOURCE_ACCESS_USB\=NO
+    export ENABLE_SDK_IMPORTS\=NO
+    export ENABLE_SECURITY_COMPILER_WARNINGS\=NO
+    export ENABLE_STRICT_OBJC_MSGSEND\=YES
+    export ENABLE_TESTABILITY\=YES
+    export ENABLE_TESTING_SEARCH_PATHS\=NO
+    export ENABLE_USER_SCRIPT_SANDBOXING\=NO
+    export ENABLE_XOJIT_PREVIEWS\=YES
+    export ENFORCE_VALID_ARCHS\=YES
+    export ENTITLEMENTS_DESTINATION\=__entitlements
+    export ENTITLEMENTS_REQUIRED\=YES
+    export EXCLUDED_INSTALLSRC_SUBDIRECTORY_PATTERNS\=.DS_Store\ .svn\ .git\ .hg\ CVS
+    export EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES\=\*.nib\ \*.lproj\ \*.framework\ \*.gch\ \*.xcode\*\ \*.xcassets\ \*.icon\ \(\*\)\ .DS_Store\ CVS\ .svn\ .git\ .hg\ \*.pbproj\ \*.pbxproj
+    export EXECUTABLE_EXTENSION\=a
+    export EXECUTABLE_NAME\=libVaultCore.a
+    export EXECUTABLE_PATH\=libVaultCore.a
+    export EXECUTABLE_PREFIX\=lib
+    export EXECUTABLE_SUFFIX\=.a
+    export FILE_LIST\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects/LinkFileList
+    export FIXED_FILES_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/FixedFiles
+    export FRAMEWORK_FLAG_PREFIX\=-framework
+    export FRAMEWORK_SEARCH_PATHS\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator\ 
+    export FRAMEWORK_VERSION\=A
+    export FULL_PRODUCT_NAME\=libVaultCore.a
+    export FUSE_BUILD_PHASES\=YES
+    export FUSE_BUILD_SCRIPT_PHASES\=NO
+    export GCC3_VERSION\=3.3
+    export GCC_C_LANGUAGE_STANDARD\=gnu11
+    export GCC_DYNAMIC_NO_PIC\=NO
+    export GCC_NO_COMMON_BLOCKS\=YES
+    export GCC_OBJC_LEGACY_DISPATCH\=YES
+    export GCC_OPTIMIZATION_LEVEL\=0
+    export GCC_PFE_FILE_C_DIALECTS\=c\ objective-c\ c++\ objective-c++
+    export GCC_PREPROCESSOR_DEFINITIONS\=\ DEBUG\=1
+    export GCC_TREAT_WARNINGS_AS_ERRORS\=NO
+    export GCC_VERSION\=com.apple.compilers.llvm.clang.1_0
+    export GCC_VERSION_IDENTIFIER\=com_apple_compilers_llvm_clang_1_0
+    export GCC_WARN_64_TO_32_BIT_CONVERSION\=YES
+    export GCC_WARN_ABOUT_RETURN_TYPE\=YES_ERROR
+    export GCC_WARN_UNDECLARED_SELECTOR\=YES
+    export GCC_WARN_UNINITIALIZED_AUTOS\=YES_AGGRESSIVE
+    export GCC_WARN_UNUSED_FUNCTION\=YES
+    export GCC_WARN_UNUSED_VARIABLE\=YES
+    export GENERATED_MODULEMAP_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/GeneratedModuleMaps-iphonesimulator
+    export GENERATE_INFOPLIST_FILE\=YES
+    export GENERATE_INTERMEDIATE_TEXT_BASED_STUBS\=YES
+    export GENERATE_PKGINFO_FILE\=NO
+    export GENERATE_PRELINK_OBJECT_FILE\=NO
+    export GENERATE_PROFILING_CODE\=NO
+    export GENERATE_TEXT_BASED_STUBS\=NO
+    export GID\=20
+    export GROUP\=staff
+    export HEADERMAP_INCLUDES_FLAT_ENTRIES_FOR_TARGET_BEING_BUILT\=YES
+    export HEADERMAP_INCLUDES_FRAMEWORK_ENTRIES_FOR_ALL_PRODUCT_TYPES\=YES
+    export HEADERMAP_INCLUDES_FRAMEWORK_ENTRIES_FOR_TARGETS_NOT_BEING_BUILT\=YES
+    export HEADERMAP_INCLUDES_NONPUBLIC_NONPRIVATE_HEADERS\=YES
+    export HEADERMAP_INCLUDES_PROJECT_HEADERS\=YES
+    export HEADERMAP_USES_FRAMEWORK_PREFIX_ENTRIES\=YES
+    export HEADERMAP_USES_VFS\=YES
+    export HEADER_SEARCH_PATHS\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/include\ 
+    export HOME\=/Users/runner
+    export HOST_ARCH\=arm64
+    export HOST_PLATFORM\=macosx
+    export ICONV\=/usr/bin/iconv
+    export IMPLICIT_DEPENDENCY_DOMAIN\=default
+    export INDEX_STORE_COMPRESS\=NO
+    export INDEX_STORE_ONLY_PROJECT_FILES\=NO
+    export INFOPLIST_ENABLE_CFBUNDLEICONS_MERGE\=YES
+    export INFOPLIST_EXPAND_BUILD_SETTINGS\=YES
+    export INFOPLIST_OUTPUT_FORMAT\=binary
+    export INFOPLIST_PREPROCESS\=NO
+    export INLINE_PRIVATE_FRAMEWORKS\=NO
+    export INSTALLAPI_IGNORE_SKIP_INSTALL\=YES
+    export INSTALLHDRS_COPY_PHASE\=NO
+    export INSTALLHDRS_SCRIPT_PHASE\=NO
+    export INSTALL_DIR\=/tmp/PhotoVault.dst/usr/local/lib
+    export INSTALL_GROUP\=staff
+    export INSTALL_MODE_FLAG\=u+w,go-w,a+rX
+    export INSTALL_OWNER\=runner
+    export INSTALL_PATH\=/usr/local/lib
+    export INSTALL_ROOT\=/tmp/PhotoVault.dst
+    export IPHONEOS_DEPLOYMENT_TARGET\=18.0
+    export IS_UNOPTIMIZED_BUILD\=YES
+    export JAVAC_DEFAULT_FLAGS\=-J-Xms64m\ -J-XX:NewSize\=4M\ -J-Dfile.encoding\=UTF8
+    export JAVA_APP_STUB\=/System/Library/Frameworks/JavaVM.framework/Resources/MacOS/JavaApplicationStub
+    export JAVA_ARCHIVE_CLASSES\=YES
+    export JAVA_ARCHIVE_TYPE\=JAR
+    export JAVA_COMPILER\=/usr/bin/javac
+    export JAVA_FRAMEWORK_RESOURCES_DIRS\=Resources
+    export JAVA_JAR_FLAGS\=cv
+    export JAVA_SOURCE_SUBDIR\=.
+    export JAVA_USE_DEPENDENCIES\=YES
+    export JAVA_ZIP_FLAGS\=-urg
+    export JIKES_DEFAULT_FLAGS\=+E\ +OLDCSO
+    export KEEP_PRIVATE_EXTERNS\=NO
+    export LD_DEPENDENCY_INFO_FILE\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/undefined_arch/VaultCore_dependency_info.dat
+    export LD_EXPORT_SYMBOLS\=YES
+    export LD_GENERATE_MAP_FILE\=NO
+    export LD_MAP_FILE_PATH\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore-LinkMap-normal-undefined_arch.txt
+    export LD_NO_PIE\=NO
+    export LD_QUOTE_LINKER_ARGUMENTS_FOR_COMPILER_DRIVER\=YES
+    export LD_RUNPATH_SEARCH_PATHS\=\ @executable_path/Frameworks
+    export LD_SHARED_CACHE_ELIGIBLE\=Automatic
+    export LD_WARN_DUPLICATE_LIBRARIES\=NO
+    export LD_WARN_UNUSED_DYLIBS\=NO
+    export LEGACY_DEVELOPER_DIR\=/Applications/Xcode_26.6.app/Contents/PlugIns/Xcode3Core.ideplugin/Contents/SharedSupport/Developer
+    export LEX\=lex
+    export LIBRARY_DEXT_INSTALL_PATH\=/Library/DriverExtensions
+    export LIBRARY_FLAG_NOSPACE\=YES
+    export LIBRARY_FLAG_PREFIX\=-l
+    export LIBRARY_KEXT_INSTALL_PATH\=/Library/Extensions
+    export LIBRARY_SEARCH_PATHS\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator\ 
+    export LINKER_DISPLAYS_MANGLED_NAMES\=NO
+    export LINK_FILE_LIST_normal_arm64\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.LinkFileList
+    export LINK_OBJC_RUNTIME\=YES
+    export LINK_WITH_STANDARD_LIBRARIES\=YES
+    export LLVM_TARGET_TRIPLE_OS_VERSION\=ios18.0
+    export LLVM_TARGET_TRIPLE_SUFFIX\=-simulator
+    export LLVM_TARGET_TRIPLE_VENDOR\=apple
+    export LM_AUX_CONST_METADATA_LIST_PATH_normal_arm64\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftConstValuesFileList
+    export LOCALIZATION_EXPORT_SUPPORTED\=YES
+    export LOCALIZATION_PREFERS_STRING_CATALOGS\=NO
+    export LOCALIZED_STRING_CODE_COMMENTS\=NO
+    export LOCALIZED_STRING_MACRO_NAMES\=NSLocalizedString\ CFCopyLocalizedString
+    export LOCALIZED_STRING_SWIFTUI_SUPPORT\=YES
+    export LOCAL_ADMIN_APPS_DIR\=/Applications/Utilities
+    export LOCAL_APPS_DIR\=/Applications
+    export LOCAL_DEVELOPER_DIR\=/Library/Developer
+    export LOCAL_LIBRARY_DIR\=/Library
+    export LOCROOT\=/Users/runner/work/_temp/src/PhotoVault
+    export LOCSYMROOT\=/Users/runner/work/_temp/src/PhotoVault
+    export MACH_O_TYPE\=staticlib
+    export MAC_OS_X_PRODUCT_BUILD_VERSION\=25G342
+    export MAC_OS_X_VERSION_ACTUAL\=260703
+    export MAC_OS_X_VERSION_MAJOR\=260000
+    export MAC_OS_X_VERSION_MINOR\=260700
+    export MAKE_MERGEABLE\=NO
+    export MARKETING_VERSION\=4.1
+    export MERGEABLE_LIBRARY\=NO
+    export MERGED_BINARY_TYPE\=none
+    export MERGE_LINKED_LIBRARIES\=NO
+    export METAL_LIBRARY_FILE_BASE\=default
+    export METAL_LIBRARY_OUTPUT_DIR\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/
+    export MODULE_CACHE_DIR\=/Users/runner/work/_temp/dd-test/ModuleCache.noindex
+    export MTL_ENABLE_DEBUG_INFO\=INCLUDE_SOURCE
+    export MTL_FAST_MATH\=YES
+    export NATIVE_ARCH\=arm64
+    export NATIVE_ARCH_32_BIT\=arm
+    export NATIVE_ARCH_64_BIT\=arm64
+    export NATIVE_ARCH_ACTUAL\=arm64
+    export NO_COMMON\=YES
+    export OBJC_ABI_VERSION\=2
+    export OBJECT_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects
+    export OBJECT_FILE_DIR_normal\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal
+    export OBJROOT\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex
+    export ONLY_ACTIVE_ARCH\=YES
+    export OS\=MACOS
+    export OSAC\=/usr/bin/osacompile
+    export PACKAGE_TYPE\=com.apple.package-type.static-library
+    export PASCAL_STRINGS\=YES
+    export PATH\=/Applications/Xcode_26.6.app/Contents/SharedFrameworks/SwiftBuild.framework/Versions/A/PlugIns/SWBBuildService.bundle/Contents/PlugIns/SWBUniversalPlatformPlugin.bundle/Contents/Frameworks/SWBUniversalPlatform.framework/Resources:/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.qucEc3/Metal.xctoolchain/usr/bin:/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.qucEc3/Metal.xctoolchain/usr/local/bin:/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.qucEc3/Metal.xctoolchain/usr/libexec:/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin:/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/local/bin:/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/libexec:/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/usr/bin:/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/usr/local/bin:/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/bin:/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/local/bin:/Applications/Xcode_26.6.app/Contents/Developer/usr/bin:/Applications/Xcode_26.6.app/Contents/Developer/usr/local/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/runner/.cargo/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+    export PATH_PREFIXES_EXCLUDED_FROM_HEADER_DEPENDENCIES\=/usr/include\ /usr/local/include\ /System/Library/Frameworks\ /System/Library/PrivateFrameworks\ /Applications/Xcode_26.6.app/Contents/Developer/Headers\ /Applications/Xcode_26.6.app/Contents/Developer/SDKs\ /Applications/Xcode_26.6.app/Contents/Developer/Platforms
+    export PER_ARCH_MODULE_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/undefined_arch
+    export PER_ARCH_OBJECT_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/undefined_arch
+    export PER_VARIANT_OBJECT_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal
+    export PKGINFO_FILE_PATH\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/PkgInfo
+    export PLATFORM_DEVELOPER_APPLICATIONS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Applications
+    export PLATFORM_DEVELOPER_BIN_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/bin
+    export PLATFORM_DEVELOPER_LIBRARY_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library
+    export PLATFORM_DEVELOPER_SDK_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs
+    export PLATFORM_DEVELOPER_TOOLS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Tools
+    export PLATFORM_DEVELOPER_USR_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr
+    export PLATFORM_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform
+    export PLATFORM_DISPLAY_NAME\=iOS\ Simulator
+    export PLATFORM_FAMILY_NAME\=iOS
+    export PLATFORM_NAME\=iphonesimulator
+    export PLATFORM_PREFERRED_ARCH\=x86_64
+    export PLATFORM_PRODUCT_BUILD_VERSION\=23F81a
+    export PLATFORM_REQUIRES_SWIFT_AUTOLINK_EXTRACT\=NO
+    export PLATFORM_REQUIRES_SWIFT_MODULEWRAP\=NO
+    export PLATFORM_USES_DSYMS\=YES
+    export PLIST_FILE_OUTPUT_FORMAT\=binary
+    export PRECOMPS_INCLUDE_HEADERS_FROM_BUILT_PRODUCTS_DIR\=YES
+    export PRECOMP_DESTINATION_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/PrefixHeaders
+    export PRIVATE_HEADERS_FOLDER_PATH\=/usr/local/include
+    export PROCESSED_INFOPLIST_PATH\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/undefined_arch/Processed-Info.plist
+    export PRODUCT_BUNDLE_IDENTIFIER\=com.mohamed.photovault.core
+    export PRODUCT_MODULE_NAME\=VaultCore
+    export PRODUCT_NAME\=VaultCore
+    export PRODUCT_SETTINGS_PATH\=
+    export PRODUCT_TYPE\=com.apple.product-type.library.static
+    export PROFILING_CODE\=NO
+    export PROJECT\=PhotoVault
+    export PROJECT_DERIVED_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/DerivedSources
+    export PROJECT_DIR\=/Users/runner/work/_temp/src/PhotoVault
+    export PROJECT_FILE_PATH\=/Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    export PROJECT_GUID\=cb636dd0fda340206e393008e5c1511d
+    export PROJECT_NAME\=PhotoVault
+    export PROJECT_TEMP_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build
+    export PROJECT_TEMP_ROOT\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex
+    export PUBLIC_HEADERS_FOLDER_PATH\=/usr/local/include
+    export RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET\=15.0
+    export RECURSIVE_SEARCH_PATHS_FOLLOW_SYMLINKS\=YES
+    export REMOVE_CVS_FROM_RESOURCES\=YES
+    export REMOVE_GIT_FROM_RESOURCES\=YES
+    export REMOVE_HEADERS_FROM_EMBEDDED_BUNDLES\=YES
+    export REMOVE_HG_FROM_RESOURCES\=YES
+    export REMOVE_STATIC_EXECUTABLES_FROM_EMBEDDED_BUNDLES\=YES
+    export REMOVE_SVN_FROM_RESOURCES\=YES
+    export RESCHEDULE_INDEPENDENT_HEADERS_PHASES\=YES
+    export REZ_COLLECTOR_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/ResourceManagerResources
+    export REZ_EXECUTABLE\=YES
+    export REZ_OBJECTS_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/ResourceManagerResources/Objects
+    export REZ_SEARCH_PATHS\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator\ 
+    export RPATH_ORIGIN\=@loader_path
+    export RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES\=NO
+    export RUNTIME_EXCEPTION_ALLOW_JIT\=NO
+    export RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY\=NO
+    export RUNTIME_EXCEPTION_DEBUGGING_TOOL\=NO
+    export RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION\=NO
+    export RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION\=NO
+    export SCANNING_PCM_KEEP_CACHE_DIRECTORY\=YES
+    export SCAN_ALL_SOURCE_FILES_FOR_INCLUDES\=NO
+    export SCRIPT_INPUT_FILE_0\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/DerivedSources/VaultCore-Swift.h
+    export SCRIPT_INPUT_FILE_COUNT\=1
+    export SCRIPT_INPUT_FILE_LIST_COUNT\=0
+    export SCRIPT_OUTPUT_FILE_0\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/include/VaultCore/VaultCore-Swift.h
+    export SCRIPT_OUTPUT_FILE_COUNT\=1
+    export SCRIPT_OUTPUT_FILE_LIST_COUNT\=0
+    export SDKROOT\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk
+    export SDK_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk
+    export SDK_DIR_iphonesimulator\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk
+    export SDK_DIR_iphonesimulator26_5\=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk
+    export SDK_NAME\=iphonesimulator26.5
+    export SDK_NAMES\=iphonesimulator26.5
+    export SDK_PRODUCT_BUILD_VERSION\=23F81a
+    export SDK_STAT_CACHE_DIR\=/Users/runner/work/_temp/dd-test
+    export SDK_STAT_CACHE_ENABLE\=YES
+    export SDK_STAT_CACHE_PATH\=/Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache
+    export SDK_VERSION\=26.5
+    export SDK_VERSION_ACTUAL\=260500
+    export SDK_VERSION_MAJOR\=260000
+    export SDK_VERSION_MINOR\=260500
+    export SED\=/usr/bin/sed
+    export SEPARATE_STRIP\=NO
+    export SEPARATE_SYMBOL_EDIT\=NO
+    export SET_DIR_MODE_OWNER_GROUP\=YES
+    export SET_FILE_MODE_OWNER_GROUP\=NO
+    export SHALLOW_BUNDLE\=NO
+    export SHARED_DERIVED_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/DerivedSources
+    export SHARED_PRECOMPS_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PrecompiledHeaders
+    export SKIP_INSTALL\=YES
+    export SKIP_MERGEABLE_LIBRARY_BUNDLE_HOOK\=NO
+    export SOURCE_ROOT\=/Users/runner/work/_temp/src/PhotoVault
+    export SRCROOT\=/Users/runner/work/_temp/src/PhotoVault
+    export STRINGSDATA_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/undefined_arch
+    export STRINGSDATA_ROOT\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build
+    export STRINGS_FILE_INFOPLIST_RENAME\=YES
+    export STRINGS_FILE_OUTPUT_ENCODING\=binary
+    export STRING_CATALOG_GENERATE_SYMBOLS\=NO
+    export STRIP_BITCODE_FROM_COPIED_FILES\=NO
+    export STRIP_INSTALLED_PRODUCT\=NO
+    export STRIP_STYLE\=debugging
+    export STRIP_SWIFT_SYMBOLS\=YES
+    export SUPPORTED_DEVICE_FAMILIES\=1,2
+    export SUPPORTED_PLATFORMS\=iphoneos\ iphonesimulator
+    export SUPPORTS_TEXT_BASED_API\=NO
+    export SUPPRESS_WARNINGS\=NO
+    export SWIFT_ACTIVE_COMPILATION_CONDITIONS\=DEBUG
+    export SWIFT_EMIT_CONST_VALUE_PROTOCOLS\=AnyResolverProviding\ AppEntity\ AppEnum\ AppExtension\ AppIntent\ AppIntentsPackage\ AppShortcutProviding\ AppShortcutsProvider\ DynamicOptionsProvider\ EntityQuery\ ExtensionPointDefining\ IntentValueQuery\ Resolver\ TransientEntity\ _AssistantIntentsProvider\ _GenerativeFunctionExtractable\ _IntentValueRepresentable
+    export SWIFT_EMIT_LOC_STRINGS\=NO
+    export SWIFT_ENABLE_EXPLICIT_MODULES\=YES
+    export SWIFT_OPTIMIZATION_LEVEL\=-Onone
+    export SWIFT_PLATFORM_TARGET_PREFIX\=ios
+    export SWIFT_RESPONSE_FILE_PATH_normal_arm64\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftFileList
+    export SWIFT_STRICT_CONCURRENCY\=minimal
+    export SWIFT_VERSION\=5.0
+    export SYMROOT\=/Users/runner/work/_temp/dd-test/Build/Products
+    export SYSTEM_ADMIN_APPS_DIR\=/Applications/Utilities
+    export SYSTEM_APPS_DIR\=/Applications
+    export SYSTEM_CORE_SERVICES_DIR\=/System/Library/CoreServices
+    export SYSTEM_DEMOS_DIR\=/Applications/Extras
+    export SYSTEM_DEVELOPER_APPS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Applications
+    export SYSTEM_DEVELOPER_BIN_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/usr/bin
+    export SYSTEM_DEVELOPER_DEMOS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Applications/Utilities/Built\ Examples
+    export SYSTEM_DEVELOPER_DIR\=/Applications/Xcode_26.6.app/Contents/Developer
+    export SYSTEM_DEVELOPER_DOC_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/ADC\ Reference\ Library
+    export SYSTEM_DEVELOPER_GRAPHICS_TOOLS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Applications/Graphics\ Tools
+    export SYSTEM_DEVELOPER_JAVA_TOOLS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Applications/Java\ Tools
+    export SYSTEM_DEVELOPER_PERFORMANCE_TOOLS_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Applications/Performance\ Tools
+    export SYSTEM_DEVELOPER_RELEASENOTES_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/ADC\ Reference\ Library/releasenotes
+    export SYSTEM_DEVELOPER_TOOLS\=/Applications/Xcode_26.6.app/Contents/Developer/Tools
+    export SYSTEM_DEVELOPER_TOOLS_DOC_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/ADC\ Reference\ Library/documentation/DeveloperTools
+    export SYSTEM_DEVELOPER_TOOLS_RELEASENOTES_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/ADC\ Reference\ Library/releasenotes/DeveloperTools
+    export SYSTEM_DEVELOPER_USR_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/usr
+    export SYSTEM_DEVELOPER_UTILITIES_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Applications/Utilities
+    export SYSTEM_DEXT_INSTALL_PATH\=/System/Library/DriverExtensions
+    export SYSTEM_DOCUMENTATION_DIR\=/Library/Documentation
+    export SYSTEM_KEXT_INSTALL_PATH\=/System/Library/Extensions
+    export SYSTEM_LIBRARY_DIR\=/System/Library
+    export TAPI_DEMANGLE\=YES
+    export TAPI_ENABLE_PROJECT_HEADERS\=NO
+    export TAPI_LANGUAGE\=objective-c
+    export TAPI_LANGUAGE_STANDARD\=compiler-default
+    export TAPI_USE_SRCROOT\=YES
+    export TAPI_VERIFY_MODE\=Pedantic
+    export TARGETED_DEVICE_FAMILY\=1,2
+    export TARGETNAME\=VaultCore
+    export TARGET_BUILD_DIR\=/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator
+    export TARGET_DEVICE_IDENTIFIER\=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F
+    export TARGET_DEVICE_MODEL\=iPhone18,1
+    export TARGET_DEVICE_OS_VERSION\=26.5
+    export TARGET_DEVICE_PLATFORM_NAME\=iphonesimulator
+    export TARGET_NAME\=VaultCore
+    export TARGET_TEMP_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build
+    export TEMP_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build
+    export TEMP_FILES_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build
+    export TEMP_FILE_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build
+    export TEMP_ROOT\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex
+    export TEMP_SANDBOX_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/TemporaryTaskSandboxes
+    export TEST_FRAMEWORK_SEARCH_PATHS\=\ /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks\ /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks
+    export TEST_LIBRARY_SEARCH_PATHS\=\ /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib
+    export TOOLCHAINS\=com.apple.dt.toolchain.Metal.32023.883\ com.apple.dt.toolchain.XcodeDefault
+    export TOOLCHAIN_DIR\=/var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.qucEc3/Metal.xctoolchain
+    export TOOLCHAIN_VERSION\=32023.883
+    export TREAT_MISSING_BASELINES_AS_TEST_FAILURES\=NO
+    export TREAT_MISSING_SCRIPT_PHASE_OUTPUTS_AS_ERRORS\=NO
+    export UID\=501
+    export UNINSTALLED_PRODUCTS_DIR\=/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/UninstalledProducts
+    export UNSTRIPPED_PRODUCT\=NO
+    export USER\=runner
+    export USER_APPS_DIR\=/Users/runner/Applications
+    export USER_LIBRARY_DIR\=/Users/runner/Library
+    export USE_DYNAMIC_NO_PIC\=YES
+    export USE_HEADERMAP\=YES
+    export USE_HEADER_SYMLINKS\=NO
+    export VALIDATE_DEVELOPMENT_ASSET_PATHS\=YES_ERROR
+    export VALIDATE_PRODUCT\=NO
+    export VALID_ARCHS\=arm64\ x86_64
+    export VERBOSE_PBXCP\=NO
+    export VERSION_INFO_BUILDER\=runner
+    export VERSION_INFO_FILE\=VaultCore_vers.c
+    export VERSION_INFO_STRING\=\"@\(\#\)PROGRAM:VaultCore\ \ PROJECT:PhotoVault-31\"
+    export WORKSPACE_DIR\=/Users/runner/work/_temp/src/PhotoVault/PhotoVault.xcodeproj
+    export WRAP_ASSET_PACKS_IN_SEPARATE_DIRECTORIES\=NO
+    export XCODE_APP_SUPPORT_DIR\=/Applications/Xcode_26.6.app/Contents/Developer/Library/Xcode
+    export XCODE_PRODUCT_BUILD_VERSION\=17F113
+    export XCODE_VERSION_ACTUAL\=2660
+    export XCODE_VERSION_MAJOR\=2600
+    export XCODE_VERSION_MINOR\=2660
+    export XPCSERVICES_FOLDER_PATH\=/XPCServices
+    export YACC\=yacc
+    export _DISCOVER_COMMAND_LINE_LINKER_INPUTS\=YES
+    export _DISCOVER_COMMAND_LINE_LINKER_INPUTS_INCLUDE_WL\=YES
+    export _LD_MULTIARCH\=YES
+    export __DIAGNOSE_DEPRECATED_ARCHS\=YES
+    export __ORIGINAL_SDK_DEFINED_LLVM_TARGET_TRIPLE_SYS\=ios
+    export arch\=undefined_arch
+    export variant\=normal
+    /bin/sh -c /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Script-9EB215AADBE5CC8D1EAEB720.sh
+
+ExtractAppIntentsMetadata (in target 'VaultCore' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.qucEc3/Metal.xctoolchain --module-name VaultCore --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 18.0 --bundle-identifier com.mohamed.photovault.core --output /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/VaultCore.appintents --target-triple arm64-apple-ios18.0-simulator --binary-file /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/libVaultCore.a --dependency-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore_libtool_dependency_info.dat --stringsdata-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftFileList --metadata-file-list /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/VaultCore.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/VaultCore.build/Objects-normal/arm64/VaultCore.SwiftConstValuesFileList --force --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-25 21:25:42.715 appintentsmetadataprocessor[4307:19054] Starting appintentsmetadataprocessor export
+2026-12-25 21:25:42.750 appintentsmetadataprocessor[4307:19054] Extracted no relevant App Intents symbols, skipping writing output
+
+MkDir /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_output/thinned (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /bin/mkdir -p /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_output/thinned
+
+MkDir /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_output/unthinned (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /bin/mkdir -p /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_output/unthinned
+
+GenerateAssetSymbols /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Assets.xcassets (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Assets.xcassets --compile /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_generated_info.plist --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --minimum-deployment-target 18.0 --platform iphonesimulator --bundle-identifier com.mohamed.photovault --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols.h
+/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CompileAssetCatalogVariant thinned /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Assets.xcassets (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Assets.xcassets --compile /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --filter-for-thinning-device-configuration iPhone18,1 --filter-for-device-os-version 26.5 --development-region en --target-device iphone --minimum-deployment-target 18.0 --platform iphonesimulator
+
+SwiftDriver PhotoVault normal arm64 com.apple.xcode.tools.swift.compiler (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name PhotoVault -Onone @/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/_temp/dd-test/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -c -j5 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/_temp/dd-test/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault-cb636dd0fda340206e393008e5c1511d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-Swift.h -working-directory /Users/runner/work/_temp/src/PhotoVault -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/__preview.dylib normal (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -F/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -install_name @rpath/PhotoVault.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault_dependency_info.dat -o /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/__preview.dylib
+
+CpResource /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/PrivacyInfo.xcprivacy /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/PrivacyInfo.xcprivacy (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/PrivacyInfo.xcprivacy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/libXCTestSwiftSupport.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/libXCTestBundleInject.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestBundleInject.dylib (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestBundleInject.dylib /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/XCUnit.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCUnit.framework /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/XCUIAutomation.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCUIAutomation.framework /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/XCTestSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestSupport.framework /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/XCTestCore.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTestCore.framework /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/XCTest.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/XCTAutomationSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+Copy /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks/Testing.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/PhotoVault.app/Frameworks
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Accessibility-D0PCUF249NAOCZBOEUCAH5REQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreTransferable-5JG679U2ARRJWWET7VKUM2GZ1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreSpotlight-4XO2JBXY30LWGW9DZOWGXKO09.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/AppIntents-62TFA9EQT9TF2CLQIBLKIG5C0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/UserNotifications-2P7MBMOAGU77LI4JUJLBLRR29.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/UIUtilities-4HFXCSHJ2IKF1BALI7PCKQ225.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/WidgetKit-D6YDBBI5Y3VH7NH6RAWG77APV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreText-ARENSJPU7FWP2LWX8442Q7IBK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/FileProvider-1YSKG0ALY5ZW8O4MKOKUB6QDM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/DeveloperToolsSupport-Z7D5DYB8YXBIYOLN4KUE5UK7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/ActivityKit-89BACSNVV8K5SS4O5P9BWM4TI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/RelevanceKit-58KVT6LKBH26E8HRXAB8JV1CT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Intents-2X1V76ZDD9HJS3IOAQFD7P676.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/DataDetection-9GDSW3R42IETB04IYSZOW7HL9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Symbols-2T3BZV10835HKVBOQP6U4J8FC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/CoreData-BCZPG2E7Z7VL70FWEIY76QZ6W.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/SwiftUICore-8H5WKAD6U7AJ089DKJF3P1H87.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Spatial-BJMKZ3SBUU4D74QALHA5O05Z3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/UIKit-9CNVRM2F7OWI077PREPUSTK01.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/PhotosUI-9PD36RUQMG3EPF4AC37T2FOCV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/_temp/dd-test/ModuleCache.noindex/SwiftUI-4CQJGTB6D6C4SZXBUG2E4WGE0.pcm
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ PhotoVault (in target 'PhotoVault' from project 'PhotoVault')
+Failed frontend command:
+/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -emit-module -experimental-skip-non-inlinable-function-bodies-without-types /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/ActivityLogView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/AlbumsView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/AppModel.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/ArchiveViews.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/AssetCell.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/AssetViewerView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/Biometrics.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/ChangePasscodeView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Components.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/FilteredGridView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/Formatting.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/KeySlotStores.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/LibraryView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/LockView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/MainTabView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/ManualView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PasscodePad.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PasscodeSetupView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PhotoVaultApp.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/PlayerSurface.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/QuickLock.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/RecentlyDeletedView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/SearchIndex.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/SearchView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/SettingsView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/StorageBreakdownView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Strings.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/SwipeDismissController.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Theme.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/ThumbnailLoader.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/TourView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VaultVideoLoader.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VideoDurationStore.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VideoScrubberView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerImageStore.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPageView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPagerView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPosterStore.swift /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols.swift -target arm64-apple-ios18.0-simulator -module-can-import-version DeveloperToolsSupport 23.40.26 23.40.26 -disable-cross-import-overlay-search -swift-module-cross-import AppIntents /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/AppIntents.framework/Modules/AppIntents.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import AppIntents /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/AppIntents.framework/Modules/AppIntents.swiftcrossimport/UIKit.swiftoverlay -swift-module-cross-import AppIntents /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/AppIntents.framework/Modules/AppIntents.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import AppIntents /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/AppIntents.framework/Modules/AppIntents.swiftcrossimport/UIKit.swiftoverlay -swift-module-cross-import PhotosUI /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/PhotosUI.framework/Modules/PhotosUI.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import PhotosUI /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/PhotosUI.framework/Modules/PhotosUI.swiftcrossimport/WidgetKit.swiftoverlay -swift-module-cross-import PhotosUI /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/PhotosUI.framework/Modules/PhotosUI.swiftcrossimport/SwiftUI.swiftoverlay -swift-module-cross-import PhotosUI /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/PhotosUI.framework/Modules/PhotosUI.swiftcrossimport/WidgetKit.swiftoverlay -swift-module-cross-import RelevanceKit /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/RelevanceKit.framework/Modules/RelevanceKit.swiftcrossimport/MapKit.swiftoverlay -swift-module-cross-import RelevanceKit /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/RelevanceKit.framework/Modules/RelevanceKit.swiftcrossimport/MapKit.swiftoverlay -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libAppIntentsMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#AppIntentsMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-dependencies-1.json -Xllvm -aarch64-use-tbi -enable-objc-interop -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -I /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -F /Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator -no-color-diagnostics -Xcc -fno-color-diagnostics -enable-testing -g -debug-info-format\=dwarf -dwarf-version\=5 -module-cache-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -swift-version 5 -Onone -D DEBUG -serialize-debugging-options -const-gather-protocols-file /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/_temp/dd-test/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/_temp/src/PhotoVault -enable-anonymous-context-mangled-names -file-compilation-dir /Users/runner/work/_temp/src/PhotoVault -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -Xcc -ivfsstatcache -Xcc /Users/runner/work/_temp/dd-test/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-generated-files.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-own-target-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault-cb636dd0fda340206e393008e5c1511d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/PhotoVault-project-headers.hmap -Xcc -I/Users/runner/work/_temp/dd-test/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources -Xcc -DDEBUG\=1 -no-auto-bridging-header-chaining -module-name PhotoVault -frontend-parseable-output -disable-clang-spi -clang-target arm64-apple-ios26.5-simulator -target-sdk-version 26.5 -target-sdk-name iphonesimulator26.5 -in-process-plugin-server-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -emit-module-doc-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.swiftdoc -emit-module-source-info-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.swiftsourceinfo -emit-objc-header-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-Swift.h -serialize-diagnostics-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-primary-emit-module.dia -emit-dependencies-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault-primary-emit-module.d -o /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.swiftmodule -emit-abi-descriptor-path /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/Objects-normal/arm64/PhotoVault.abi.json
+
+EmitSwiftModule normal arm64 (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+/Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/QuickLock.swift:54:20: error: cannot find type 'ControlWidgetConfiguration' in scope
+    var body: some ControlWidgetConfiguration {
+                   ^~~~~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/QuickLock.swift:53:21: error: cannot find type 'ControlWidget' in scope
+struct LockControl: ControlWidget {
+                    ^~~~~~~~~~~~~
+
+SwiftCompile normal arm64 Compiling\ PasscodePad.swift,\ PasscodeSetupView.swift,\ PhotoVaultApp.swift,\ PlayerSurface.swift,\ QuickLock.swift,\ RecentlyDeletedView.swift,\ SearchIndex.swift,\ SearchView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PasscodePad.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PasscodeSetupView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PhotoVaultApp.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/PlayerSurface.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/QuickLock.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/RecentlyDeletedView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/SearchIndex.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/SearchView.swift (in target 'PhotoVault' from project 'PhotoVault')
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PasscodePad.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PasscodeSetupView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/PhotoVaultApp.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/PlayerSurface.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/QuickLock.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/RecentlyDeletedView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/SearchIndex.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/SearchView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ SettingsView.swift,\ StorageBreakdownView.swift,\ Strings.swift,\ SwipeDismissController.swift,\ Theme.swift,\ ThumbnailLoader.swift,\ TourView.swift,\ VaultVideoLoader.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/SettingsView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/StorageBreakdownView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Strings.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/SwipeDismissController.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Theme.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/ThumbnailLoader.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/TourView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VaultVideoLoader.swift (in target 'PhotoVault' from project 'PhotoVault')
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/SettingsView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/StorageBreakdownView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Strings.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/SwipeDismissController.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Theme.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/ThumbnailLoader.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/TourView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VaultVideoLoader.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ VideoDurationStore.swift,\ VideoScrubberView.swift,\ ViewerImageStore.swift,\ ViewerPageView.swift,\ ViewerPagerView.swift,\ ViewerPosterStore.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VideoDurationStore.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VideoScrubberView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerImageStore.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPageView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPagerView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPosterStore.swift /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'PhotoVault' from project 'PhotoVault')
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VideoDurationStore.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/VideoScrubberView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerImageStore.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPageView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPagerView.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/Viewer/ViewerPosterStore.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 /Users/runner/work/_temp/dd-test/Build/Intermediates.noindex/PhotoVault.build/Debug-iphonesimulator/PhotoVault.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'PhotoVault' from project 'PhotoVault')
+    cd /Users/runner/work/_temp/src/PhotoVault
+    
+
+SwiftCompile normal arm64 Compiling\ Components.swift,\ FilteredGridView.swift,\ Formatting.swift,\ KeySlotStores.swift,\ LibraryView.swift,\ LockView.swift,\ MainTabView.swift,\ ManualView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Design/Components.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/FilteredGridView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/Formatting.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Support/KeySlotStores.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/LibraryView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/LockView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/MainTabView.swift /Users/runner/work/_temp/src/PhotoVault/Sources/PhotoVault/Views/ManualView.swift (in target 'PhotoVault' from project 'PhotoVault')
+
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/_temp/dd-test/Logs/Test/Test-PhotoVault-2026.12.25_21-24-26-+0000.xcresult
+
+Testing failed:
+	Cannot find type 'ControlWidgetConfiguration' in scope
+	Cannot find type 'ControlWidget' in scope
+	Testing cancelled because the build failed.
+
+** TEST FAILED **
+
+
+The following build commands failed:
+	SwiftEmitModule normal arm64 Emitting\ module\ for\ PhotoVault (in target 'PhotoVault' from project 'PhotoVault')
+	EmitSwiftModule normal arm64 (in target 'PhotoVault' from project 'PhotoVault')
+	Testing project PhotoVault with scheme PhotoVault
+(3 failures)
