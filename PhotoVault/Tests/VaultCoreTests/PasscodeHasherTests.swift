@@ -64,8 +64,11 @@ final class PasscodeHasherTests: XCTestCase {
         XCTAssertFalse(PasscodeHasher.constantTimeEquals(Data([1, 2, 3]), Data([1, 2])))
     }
 
-    func testTheDefaultCostIsOneMillionRounds() {
-        XCTAssertEqual(PasscodeHasher.defaultIterations, 1_000_000)
+    func testTheDefaultCostIsTwoMillionRounds() {
+        // Raised from a million when the wrapped key started keeping a copy on
+        // disk: an eight digit code against a file is the one attack that can
+        // run offline, so the rounds are what buys the time.
+        XCTAssertEqual(PasscodeHasher.defaultIterations, 2_000_000)
     }
 
     /// A record whose hash is one byte long used to be compared against a one

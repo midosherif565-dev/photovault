@@ -31,9 +31,13 @@ struct VaultBackground: View {
 /// A frosted pill, used for floating controls over photos.
 struct GlassPill: View {
     var body: some View {
+        // Material alone picked up whatever was behind it, so on a pale photo
+        // the bar and its white text nearly disappeared. A surface tint under
+        // the material keeps it readable without hiding the photo.
         Capsule(style: .continuous)
-            .fill(.ultraThinMaterial)
-            .overlay(Capsule(style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.6))
+            .fill(Theme.surface.opacity(0.62))
+            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            .overlay(Capsule(style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.8))
             .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 6)
     }
 }
@@ -58,7 +62,10 @@ struct NoticeBar: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.inkTertiary)
-                    .frame(width: 28, height: 28)
+                    // Forty-four points: at 28 the close target was smaller
+                    // than a fingertip and sat at the end of a bar.
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(T.close)
@@ -67,6 +74,39 @@ struct NoticeBar: View {
         .padding(.vertical, Theme.Space.s)
         .background(GlassPill())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The one way to erase the vault, used from the lock screen and from the
+/// failure screen. Two different confirmations for the same destructive action
+/// meant one of them looked like the harmless one.
+struct ResetVaultConfirm: ViewModifier {
+    @Binding var isPresented: Bool
+    var message: String = "الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned، ومش هتتمسح. بعدها تقدر تبدأ من جديد."
+    let onConfirm: () -> Void
+
+    @State private var word = ""
+
+    func body(content: Content) -> some View {
+        content.alert("مسح الخزنة والبدء من جديد", isPresented: $isPresented) {
+            TextField("اكتب: امسح", text: $word)
+            Button("إلغاء", role: .cancel) { word = "" }
+            Button("امسح", role: .destructive) {
+                guard word == "امسح" else { return }
+                word = ""
+                onConfirm()
+            }
+        } message: {
+            Text(message)
+        }
+    }
+}
+
+extension View {
+    func resetVaultConfirm(isPresented: Binding<Bool>,
+                           message: String = "الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned، ومش هتتمسح. بعدها تقدر تبدأ من جديد.",
+                           onConfirm: @escaping () -> Void) -> some View {
+        modifier(ResetVaultConfirm(isPresented: isPresented, message: message, onConfirm: onConfirm))
     }
 }
 
@@ -119,8 +159,8 @@ struct CircleIconButton: View {
                 )
                 // The circle stays 34 pt, the target is 44: the minimum a finger
                 // can hit reliably.
-                .contentShape(Rectangle())
                 .frame(width: max(44, size), height: max(44, size))
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(symbol)
@@ -146,7 +186,9 @@ struct PrimaryButton: View {
             }
             .foregroundStyle(Theme.canvas)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            // minHeight, not height: at the accessibility text sizes the label
+            // grew out of its button.
+            .frame(minHeight: 52)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(Theme.accent)
@@ -224,7 +266,7 @@ struct EmptyState: View {
                         .font(Theme.Text.label)
                         .foregroundStyle(Theme.canvas)
                         .padding(.horizontal, Theme.Space.xl)
-                        .frame(height: 44)
+                        .frame(minHeight: 44)
                         .background(Capsule().fill(Theme.accent))
                 }
                 .buttonStyle(PressableStyle())

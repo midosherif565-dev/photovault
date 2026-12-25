@@ -70,7 +70,6 @@ struct AlbumsView: View {
             .padding(.bottom, 116)
         }
         .scrollIndicators(.hidden)
-        .background(Theme.canvas)
         .navigationTitle(T.albums)
         .navigationBarTitleDisplayMode(.large)
         // Settings used to be reachable only from the library tab.

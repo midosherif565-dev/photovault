@@ -16,8 +16,8 @@ struct FilteredGridView: View {
         ScrollView {
             if items.isEmpty {
                 EmptyState(symbol: "rectangle.stack",
-                           title: T.albumEmptyTitle,
-                           message: T.albumEmptyBody)
+                           title: T.filteredEmptyTitle,
+                           message: T.filteredEmptyBody)
             } else {
                 LazyVGrid(columns: Self.columns, spacing: Theme.Space.gridGap) {
                     ForEach(items) { item in
@@ -30,11 +30,10 @@ struct FilteredGridView: View {
                         .matchedTransitionSource(id: item.id, in: zoom)
                     }
                 }
-                .padding(.bottom, 116)
+                .padding(.bottom, Theme.Space.bottomBarInset)
             }
         }
         .scrollIndicators(.hidden)
-        .background(Theme.canvas)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $viewing) { item in

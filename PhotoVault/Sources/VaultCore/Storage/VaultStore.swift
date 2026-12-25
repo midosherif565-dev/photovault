@@ -17,6 +17,9 @@ public final class VaultStore {
         case notInRecentlyDeleted
         case cannotReadSource
         case verificationFailed
+        /// The vault was closed. Every operation after that is refused rather
+        /// than opening a fresh journal behind the one that was closed.
+        case closed
     }
 
     public let paths: VaultPaths
@@ -238,13 +241,19 @@ public final class VaultStore {
             let captured = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate ?? now()
             let size = ((try? fileManager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
+            // The thumbnail is usually still in Thumbs: without it the first
+            // open threw every one of them into Orphans.
+            let thumbName = "\(id.uuidString).thumb"
+            let hasThumb = fileManager.fileExists(
+                atPath: paths.thumbnailDirectory.appendingPathComponent(thumbName).path)
             let item = VaultItem(id: id,
                                  kind: kind,
                                  capturedAt: captured,
                                  importedAt: now(),
                                  originalFilename: "recovered-\(id.uuidString)",
                                  byteSize: size,
-                                 mediaFilename: name)
+                                 mediaFilename: name,
+                                 thumbFilename: hasThumb ? thumbName : nil)
             if (try? index.add(item)) != nil { recovered += 1 }
         }
         return recovered
@@ -257,6 +266,7 @@ public final class VaultStore {
     }
 
     public func readMedia(id: UUID) throws -> Data {
+        try ensureOpen()
         guard let item = item(withID: id) else { throw StoreError.itemNotFound }
         let url = paths.mediaDirectory.appendingPathComponent(item.mediaFilename, isDirectory: false)
         guard fileManager.fileExists(atPath: url.path) else { throw StoreError.mediaFileMissing }
@@ -268,6 +278,7 @@ public final class VaultStore {
     /// Decrypts straight to a file, for a video the player can only open from
     /// disk and for anything too big to sit in memory.
     public func exportMedia(id: UUID, to destinationURL: URL) throws {
+        try ensureOpen()
         guard let item = item(withID: id) else { throw StoreError.itemNotFound }
         let url = paths.mediaDirectory.appendingPathComponent(item.mediaFilename, isDirectory: false)
         guard fileManager.fileExists(atPath: url.path) else { throw StoreError.mediaFileMissing }
@@ -284,6 +295,7 @@ public final class VaultStore {
     }
 
     public func readThumbnail(id: UUID) throws -> Data? {
+        try ensureOpen()
         guard let item = item(withID: id) else { throw StoreError.itemNotFound }
         guard let name = item.thumbFilename else { return nil }
         let url = paths.thumbnailDirectory.appendingPathComponent(name, isDirectory: false)
@@ -533,10 +545,38 @@ public final class VaultStore {
 
     // MARK: - Internals
 
+    private var isClosed = false
+
+    /// Shuts the store for good: the lock is taken so a write in flight cannot
+    /// be cut in half, and every later operation is refused instead of quietly
+    /// reopening the journal behind the closed one.
+    public func close() {
+        indexLock.lock()
+        isClosed = true
+        index.close()
+        indexLock.unlock()
+    }
+
+    /// Refuses a read once the store is closed. The thumbnail provider and the
+    /// viewer kept reading a closed store, and a read that reopened the journal
+    /// behind a closed handle is how a write got lost.
+    private func ensureOpen() throws {
+        try withIndexLock {
+            guard !isClosed else { throw StoreError.closed }
+        }
+    }
+
     private func withIndexLock<T>(_ body: () throws -> T) rethrows -> T {
         indexLock.lock()
         defer { indexLock.unlock() }
         return try body()
+    }
+
+    private func withOpenIndex<T>(_ body: () throws -> T) throws -> T {
+        try withIndexLock {
+            guard !isClosed else { throw StoreError.closed }
+            return try body()
+        }
     }
 
     /// Walks the file and hands back plaintext one chunk at a time, reading a

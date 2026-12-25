@@ -91,9 +91,9 @@ struct PasscodeSetupView: View {
     }
 
     private var messageLine: some View {
-        Text(message ?? " ")
+        Text(busy ? "بنحفظ الباسكود…" : (message ?? " "))
             .font(Theme.Text.footnote)
-            .foregroundStyle(Theme.danger)
+            .foregroundStyle(busy ? Theme.inkSecondary : Theme.danger)
             .multilineTextAlignment(.center)
             .frame(minHeight: 22)
             .fixedSize(horizontal: false, vertical: true)

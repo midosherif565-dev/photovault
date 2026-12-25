@@ -76,7 +76,7 @@ struct MainTabView: View {
                             onCancel: { model.cancelImport() })
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                TabBar(selection: $tab)
+                TabBar(selection: $tab, onReselect: { _ in model.scrollLibraryToTop() })
             }
             .padding(.bottom, 4)
             // The bar floats over the grid, so it has to stay at the bottom of
@@ -103,13 +103,14 @@ struct MainTabView: View {
         } message: {
             Text(model.errorMessage ?? T.unknownError)
         }
-        // Inset rather than overlay: laid over the top it covered the title and
-        // both toolbar buttons, which are exactly what he reaches for next.
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // An overlay that sits below the navigation bar: as a safe area inset
+        // every passing message shoved the whole screen down and back, and laid
+        // over the bar it covered the buttons.
+        .overlay(alignment: .top) {
             if let notice = model.currentNotice {
                 NoticeBar(text: notice) { model.dismissNotice() }
                     .padding(.horizontal, Theme.Space.m)
-                    .padding(.bottom, Theme.Space.xs)
+                    .padding(.top, 52)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     // Only the two passing messages go away by themselves. What
                     // the open moved aside stays until he closes it.
@@ -129,13 +130,22 @@ struct MainTabView: View {
 /// own navigation state because they stay mounted.
 struct TabBar: View {
     @Binding var selection: AppTab
+    /// Tapping the tab that is already open puts the library back at the top,
+    /// the way the system tab bar does.
+    var onReselect: (AppTab) -> Void = { _ in }
     @Namespace private var pill
+    /// Scaled with the text size instead of pinned at 10.5.
+    @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10.5
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(AppTab.allCases) { item in
                 Button {
-                    guard item != selection else { return }
+                    guard item != selection else {
+                        Theme.Haptics.tap()
+                        onReselect(item)
+                        return
+                    }
                     Theme.Haptics.tap()
                     withAnimation(Theme.Motion.settle) { selection = item }
                 } label: {
@@ -144,7 +154,9 @@ struct TabBar: View {
                             .font(.system(size: 18, weight: .regular))
                             .frame(height: 21)
                         Text(item.title)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.system(size: labelSize, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     .foregroundStyle(item == selection ? Theme.accent : Theme.inkSecondary)
@@ -204,7 +216,7 @@ struct ImportToast: View {
 
             // Forty videos used to be unstoppable once they started.
             Button(action: onCancel) {
-                Text(cancelling ? "بوقف بعد اللي في إيده…" : "إلغاء")
+                Text(cancelling ? "بوقف…" : "إلغاء")
                     .font(Theme.Text.label)
                     .foregroundStyle(cancelling ? Theme.inkTertiary : Theme.accent)
                     .lineLimit(1)

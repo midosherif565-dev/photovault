@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import Combine
 import PhotosUI
 import VaultCore
 
@@ -13,6 +15,7 @@ struct SearchView: View {
     @State private var onlyFavorites = false
     @State private var onlyVideos = false
     @State private var viewing: VaultItem?
+    @State private var keyboardUp = false
     @State private var entries: [SearchEntry] = []
     @State private var results: [VaultItem] = []
     @State private var indexing = true
@@ -61,11 +64,17 @@ struct SearchView: View {
                         .matchedTransitionSource(id: item.id, in: zoom)
                     }
                 }
-                .padding(.bottom, 116)
+                .padding(.bottom, keyboardUp ? 96 : Theme.Space.bottomBarInset)
             }
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardUp = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardUp = false
+        }
         .photosPicker(isPresented: $showPicker,
                       selection: $picks,
                       maxSelectionCount: 200,
@@ -76,7 +85,6 @@ struct SearchView: View {
             picks = []
             Task { await model.handlePickedItems(chosen) }
         }
-        .background(Theme.canvas)
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .navigationTitle(T.search)
         .navigationBarTitleDisplayMode(.large)

@@ -134,21 +134,21 @@ public final class VaultIndex {
         guard !isReadOnly else { throw IndexError.readOnly }
         try append(Entry(op: Entry.add, id: item.id, item: item))
         byID[item.id] = item
-        try compactIfNeeded()
+        try? compactIfNeeded()
     }
 
     public func update(_ item: VaultItem) throws {
         guard !isReadOnly else { throw IndexError.readOnly }
         try append(Entry(op: Entry.update, id: item.id, item: item))
         byID[item.id] = item
-        try compactIfNeeded()
+        try? compactIfNeeded()
     }
 
     public func remove(id: UUID) throws {
         guard !isReadOnly else { throw IndexError.readOnly }
         try append(Entry(op: Entry.remove, id: id))
         byID.removeValue(forKey: id)
-        try compactIfNeeded()
+        try? compactIfNeeded()
     }
 
     /// Releases the append handle. Two indexes on one file is how a stale

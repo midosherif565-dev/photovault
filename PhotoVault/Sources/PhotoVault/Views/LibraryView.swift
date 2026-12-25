@@ -15,8 +15,10 @@ struct LibraryView: View {
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
                                        count: 3)
+    private static let topID = "library-top"
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             if !model.isReady {
                 VStack(spacing: Theme.Space.s) {
@@ -35,7 +37,6 @@ struct LibraryView: View {
                     showPicker = true
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, 120)
             } else {
                 LazyVStack(alignment: .leading, spacing: Theme.Space.m, pinnedViews: [.sectionHeaders]) {
                     ForEach(model.sections) { section in
@@ -46,11 +47,17 @@ struct LibraryView: View {
                         }
                     }
                 }
-                .padding(.bottom, 116)
+                .padding(.bottom, Theme.Space.bottomBarInset)
+                .id(Self.topID)
             }
         }
         .scrollIndicators(.hidden)
-        .background(Theme.canvas)
+        .onChange(of: model.scrollToTopToken) { _, _ in
+            withAnimation(Theme.Motion.settle) {
+                proxy.scrollTo(Self.topID, anchor: .top)
+            }
+        }
+        }
         .navigationTitle(selecting ? T.selectedCount(selection.count) : T.library)
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -175,11 +182,17 @@ struct MonthHeader: View {
     let month: Date
     let count: Int
 
+    /// Scaled rather than fixed: at the larger text sizes the month band was
+    /// the one line on the screen that did not grow.
+    @ScaledMetric(relativeTo: .title3) private var monthSize: CGFloat = 21
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
             Text(Format.monthName(month))
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: monthSize, weight: .semibold))
                 .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(Format.year(month))
                 .font(Theme.Text.footnote)
                 .foregroundStyle(Theme.inkTertiary)
@@ -255,7 +268,7 @@ struct SelectionBar: View {
                 .padding(.horizontal, Theme.Space.s)
         }
         .padding(.horizontal, Theme.Space.xs)
-        .frame(height: 54)
+        .frame(minHeight: 54)
         .frame(maxWidth: 300)
         .background(GlassPill())
     }

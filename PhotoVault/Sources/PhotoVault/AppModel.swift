@@ -64,8 +64,14 @@ final class AppModel: ObservableObject {
     /// Set while the backup folder is being copied.
     @Published private(set) var backupProgress = false
     @Published private(set) var startupFailure: String?
+    /// What the settings sheet says about the last export or backup. Its
+    /// results used to go to the library's notice bar, behind the sheet.
+    @Published var settingsResult: String?
     @Published private(set) var isReady = false
     @Published private(set) var isBusy = false
+    /// Bumped when the library should show its newest item: after an import
+    /// lands, and when the library tab is tapped while it is already open.
+    @Published private(set) var scrollToTopToken = 0
     /// The stored key does not open the stored files. Nothing may be written
     /// while this is set: a new import would be encrypted with a key no record
     /// points at, and the library would hold two kinds of file.
@@ -149,8 +155,11 @@ final class AppModel: ObservableObject {
         // A force quit in the middle of an import used to leave no trace at
         // all: the picker just stopped mattering and the rest of the photos
         // were never mentioned again.
-        if Self.pendingImportCount() > 0 {
-            noticeMessage = "الاستيراد اتقطع قبل كده و\(Self.pendingImportCount()) صورة ممكن ما دخلوش. ابدأ تاني وهنخطى اللي اتسجل."
+        let interrupted = Self.pendingImportCount()
+        if interrupted > 0 {
+            noticeMessage = "الاستيراد اتقطع قبل كده و\(interrupted) صورة ممكن ما دخلوش. ابدأ تاني وهنخطى اللي اتسجل."
+            // Said once. Left in place it came back on every launch.
+            Self.clearPendingImport()
         }
 
         let result: Result<VaultSnapshot, Error> = await withCheckedContinuation { (continuation: CheckedContinuation<Result<VaultSnapshot, Error>, Never>) in
@@ -205,12 +214,26 @@ final class AppModel: ObservableObject {
                         // is the id, so rebuild the map from them instead of
                         // offering "erase the vault" as the only way out.
                         guard mediaFiles > 0 else { throw error }
+                        // The file is damaged and there is no backup. Move it
+                        // aside first: rebuilding on top of it just throws the
+                        // same error again.
+                        let stamp = ISO8601DateFormatter().string(from: Date())
+                            .replacingOccurrences(of: ":", with: "-")
+                        let damaged = paths.root.appendingPathComponent("index.damaged-\(stamp).json")
+                        try? FileManager.default.moveItem(at: paths.indexFile, to: damaged)
                         index = try VaultIndex(fileURL: paths.indexFile, key: key)
                         let scratch = try VaultStore(paths: paths, index: index, key: key)
                         recovered = try scratch.recoverIndexFromMedia()
                         guard recovered > 0 else { throw error }
                     }
                     let store = try VaultStore(paths: paths, index: index, key: key)
+                    // The journal came back from its backup copy, so it can be
+                    // a few imports behind the media folder. Sweep the files
+                    // the same way a rebuild does instead of opening a vault
+                    // that is missing the last photos.
+                    if index.recoveredFromBackup {
+                        recovered += (try? store.recoverIndexFromMedia()) ?? 0
+                    }
                     if store.items(includeDeleted: true).first != nil {
                         do {
                             try store.checkKey()
@@ -283,6 +306,10 @@ final class AppModel: ObservableObject {
                     let hasIndex = FileManager.default.fileExists(atPath: paths.indexFile.path)
 
                     if let key = try keyring.unwrapKey(passcode: passcode) {
+                        // The live envelope opened, so a staged one left over
+                        // from an interrupted change is finished with. Leaving
+                        // it meant the old and the new code both opened for ever.
+                        try? KeychainWrappedKeyStore(account: "master.wrapped.next").deleteEnvelope()
                         continuation.resume(returning: key)
                         return
                     }
@@ -367,8 +394,9 @@ final class AppModel: ObservableObject {
         // to be told to stop, and the journal handle has to be released: two
         // indexes on one file write over each other, and the older one wins.
         cancelRequested = true
-        store?.index.close()
+        store?.close()
         store = nil
+        clearPlaybackFiles()
         coordinator = nil
         masterKey = nil
         thumbnails.clear()
@@ -412,7 +440,7 @@ final class AppModel: ObservableObject {
         if let error = error as? VaultOpenError {
             switch error {
             case .keyMissingWithMedia:
-                return "الخزنة فيها ملفات، بس المفتاح اللي بيفتحها مش على التليفون. مفيش حاجة اتمسحت. جرّب تاني، أو صدّر الملفات المشفرة."
+                return "الخزنة فيها ملفات، بس المفتاح اللي بيفتحها مش على التليفون. مفيش حاجة اتمسحت. جرّب تاني، ولو فضلت ابعتلي الرسالة دي."
             case .keyMismatch:
                 return "المفتاح الموجود مش بيفتح الملفات اللي في الخزنة. التطبيق قفل الكتابة عشان مايخلطش مفاتيح، والصور زي ما هي."
             case .indexLost:
@@ -425,7 +453,7 @@ final class AppModel: ObservableObject {
                 return "التطبيق مش قادر يوصل للتخزين بتاعه، فالخزنة ماتفتحتش."
             }
         }
-        return "الخزنة ماتفتحتش. \(error)"
+        return "الخزنة ماتفتحتش. جرّب تقفل التطبيق وتفتحه تاني. لو فضلت، ابعتلي الرسالة دي: \(error.localizedDescription)"
     }
 
     private func purgeExpired() {
@@ -458,7 +486,10 @@ final class AppModel: ObservableObject {
             let key = try await resolveKey(passcode: passcode)
             let ticket = await beginOpen()
             await openVault(with: key, ticket: ticket)
-            await MainActor.run { self.lockState = self.lock.state }
+            await MainActor.run {
+                self.lockMessage = nil
+                self.lockState = self.lock.state
+            }
         } catch {
             // The passcode was right but the key did not come back. Nothing is
             // open, so the app belongs behind the lock screen again: leaving it
@@ -609,6 +640,7 @@ final class AppModel: ObservableObject {
 
     func lockNow() {
         lock.lock()
+        lockMessage = nil
         lockState = lock.state
         closeVault()
     }
@@ -649,7 +681,8 @@ final class AppModel: ObservableObject {
         return "مقدرناش ناخد صلاحية تعديل الصور، فحذف الأصل مقفول. لو عايزه: Settings > Photos > Photo Vault > Full Access."
     }
 
-    func setBiometrics(_ enabled: Bool) async {
+    @discardableResult
+    func setBiometrics(_ enabled: Bool) async -> String? {
         guard enabled else {
             settings.biometricsEnabled = false
             lock.setBiometricsEnabled(false)
@@ -663,14 +696,13 @@ final class AppModel: ObservableObject {
                     continuation.resume()
                 }
             }
-            return
+            return nil
         }
         guard let key = masterKey else {
             settings.biometricsEnabled = false
             lock.setBiometricsEnabled(false)
             biometricsEnabled = false
-            lockMessage = "افتح الخزنة بالكود الأول، وبعدها تشغّل البصمة."
-            return
+            return "افتح الخزنة بالكود الأول، وبعدها تشغّل البصمة."
         }
         // The switch used to turn itself on and hope. The copy is read back
         // before the setting is kept, so "on" means it can actually open.
@@ -693,9 +725,11 @@ final class AppModel: ObservableObject {
         settings.biometricsEnabled = stored
         lock.setBiometricsEnabled(stored)
         biometricsEnabled = stored
-        if !stored {
-            lockMessage = "مقدرناش نخزّن نسخة المفتاح للبصمة، فالبصمة سايبينها مقفولة. الكود شغال."
+        if stored {
+            lockMessage = nil
+            return nil
         }
+        return "مقدرناش نخزّن نسخة المفتاح للبصمة، فالبصمة سايبينها مقفولة. الكود شغال."
     }
 
     func unlockWithBiometrics() async {
@@ -715,6 +749,7 @@ final class AppModel: ObservableObject {
         }
         await MainActor.run {
             self.lock.unlockAfterBiometricSuccess()
+            self.lockMessage = nil
             self.lockState = self.lock.state
         }
         let ticket = await beginOpen()
@@ -795,12 +830,20 @@ final class AppModel: ObservableObject {
     /// These run off the main thread. Every 512 changes the journal folds
     /// itself, which rewrites tens of megabytes at 40,000 items: doing that on
     /// the main thread froze the grid every time a favourite was tapped.
-    private func mutate(_ work: @escaping (VaultStore) throws -> Void, failure: String) {
+    private func mutate(_ work: @escaping (VaultStore) throws -> Void,
+                        failure: String,
+                        success: String? = nil) {
         guard let store = store else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try work(store)
-                DispatchQueue.main.async { self.reload() }
+                DispatchQueue.main.async {
+                    // Said only once the write went through. Setting it first
+                    // meant a failure showed "moved to Recently Deleted" and an
+                    // error alert on the same screen.
+                    if let success { self.savedNotice = success }
+                    self.reload()
+                }
             } catch {
                 DispatchQueue.main.async { self.errorMessage = failure }
             }
@@ -820,33 +863,55 @@ final class AppModel: ObservableObject {
         guard !ids.isEmpty else { return }
         mutate({
             for id in ids { try $0.setFavorite(favorite, id: id) }
-        }, failure: favorite ? "مقدرتش أضيفهم للمفضلة." : "مقدرتش أشيلهم من المفضلة.")
-        savedNotice = favorite
-            ? "\(ids.count) اتضافوا للمفضلة."
-            : "\(ids.count) اتشالوا من المفضلة."
+        }, failure: favorite ? "مقدرتش أضيفهم للمفضلة." : "مقدرتش أشيلهم من المفضلة.",
+           success: favorite ? "\(ids.count) اتضافوا للمفضلة." : "\(ids.count) اتشالوا من المفضلة.")
     }
 
     func delete(_ id: UUID) {
-        mutate({ try $0.moveToRecentlyDeleted(id: id) }, failure: "مقدرتش أحذف الصورة.")
-        savedNotice = "اتنقلت لـ«المحذوفة». هتفضل قابلة للرجوع ٣٠ يوم."
+        mutate({ try $0.moveToRecentlyDeleted(id: id) },
+               failure: "مقدرتش أحذف الصورة.",
+               success: "اتنقلت لـ«المحذوفة». هتفضل قابلة للرجوع ٣٠ يوم.")
     }
 
     func restore(_ id: UUID) {
-        mutate({ try $0.restore(id: id) }, failure: "مقدرتش أرجّع الصورة.")
-        savedNotice = "رجعت للمكتبة."
+        mutate({ try $0.restore(id: id) }, failure: "مقدرتش أرجّع الصورة.", success: "رجعت للمكتبة.")
     }
 
     func purge(_ id: UUID) {
-        mutate({ try $0.purge(id: id) }, failure: "مقدرتش أمسح الصورة نهائي.")
-        savedNotice = "اتمسحت نهائيًا."
+        mutate({ try $0.purge(id: id) }, failure: "مقدرتش أمسح الصورة نهائي.", success: "اتمسحت نهائيًا.")
     }
 
     func mediaData(for id: UUID) -> Data? {
         try? store?.readMedia(id: id)
     }
 
+    /// One decrypted copy per video for as long as the vault is open. The page
+    /// used to delete the file whenever it went off screen, so a swipe back and
+    /// forth decrypted the same video again every time.
+    private var playbackFiles: [UUID: URL] = [:]
+    private let playbackLock = NSLock()
+
     func playbackURL(for item: VaultItem) -> URL? {
-        try? store?.temporaryExport(id: item.id)
+        playbackLock.lock()
+        let known = playbackFiles[item.id]
+        playbackLock.unlock()
+        if let known, FileManager.default.fileExists(atPath: known.path) { return known }
+        guard let fresh = try? store?.temporaryExport(id: item.id) else { return nil }
+        playbackLock.lock()
+        let stale = playbackFiles[item.id]
+        playbackFiles[item.id] = fresh
+        playbackLock.unlock()
+        if let stale, stale != fresh { try? FileManager.default.removeItem(at: stale) }
+        return fresh
+    }
+
+    /// Called when the vault closes: the decrypted copies go with it.
+    func clearPlaybackFiles() {
+        playbackLock.lock()
+        let files = playbackFiles
+        playbackFiles.removeAll()
+        playbackLock.unlock()
+        for (_, url) in files { try? FileManager.default.removeItem(at: url) }
     }
 
     /// One place for everything the app wants to say and no view used to show.
@@ -858,6 +923,14 @@ final class AppModel: ObservableObject {
     /// fact about his photos and stays until he closes it himself.
     var currentNoticeIsTransient: Bool {
         savedNotice != nil || noticeMessage != nil
+    }
+
+    func reportStartupFailure(_ text: String) {
+        startupFailure = text
+    }
+
+    func scrollLibraryToTop() {
+        scrollToTopToken &+= 1
     }
 
     func dismissNotice() {
@@ -966,6 +1039,9 @@ final class AppModel: ObservableObject {
         await MainActor.run {
             self.importProgress = nil
             self.isBusy = false
+            // The new photos are at the top, and he was left looking at
+            // whatever the grid was scrolled to before the import.
+            if imported > 0 { self.scrollLibraryToTop() }
             self.cancelRequested = false
             self.reload()
             if imported > 0 {
@@ -1023,6 +1099,7 @@ final class AppModel: ObservableObject {
             self.isBusy = false
             self.exportProgress = nil
             self.noticeMessage = "\(saved) من \(all.count) اتحفظوا في Photos."
+            self.settingsResult = "\(saved) من \(all.count) اتحفظوا في Photos."
             Theme.Haptics.success()
         }
     }

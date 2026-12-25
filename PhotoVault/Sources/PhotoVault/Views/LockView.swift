@@ -14,6 +14,7 @@ struct LockView: View {
     @State private var now = Date()
     @State private var breathing = false
     @State private var showForgot = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -26,27 +27,15 @@ struct LockView: View {
         ZStack {
             LockBackdrop()
 
-            VStack(spacing: 0) {
-                Spacer(minLength: Theme.Space.l)
-                seal
-                heading
-                Spacer(minLength: Theme.Space.xl)
-                PasscodePad(count: entry.count,
-                            length: PasscodeRule.requiredDigits,
-                            isEnabled: !lockedOut && !model.isOpening && !checking,
-                            onDigit: append,
-                            onDelete: deleteLast)
-                // The pad keeps its size and the flexible spacers give way
-                // around it, so it cannot shrink under the message line.
-                .layoutPriority(1)
-                .frame(maxHeight: 420)
-                messageLine
-                biometricsButton
-                forgotButton
-                Spacer(minLength: Theme.Space.s)
+            Group {
+                // At the accessibility text sizes the pad plus its messages are
+                // taller than the screen, and nothing here could scroll.
+                if typeSize.isAccessibilitySize {
+                    ScrollView { pad }
+                } else {
+                    pad
+                }
             }
-            .padding(.horizontal, Theme.Space.xl)
-            .modifier(ShakeEffect(animatableData: attempts))
         }
         .onAppear {
             withAnimation(Theme.Motion.breathe) { breathing = true }
@@ -68,6 +57,32 @@ struct LockView: View {
     }
 
     // MARK: - Pieces
+
+    private var pad: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: Theme.Space.l)
+            // The seal is decoration; at the big sizes the room it takes is the
+            // room the message line needs.
+            if !typeSize.isAccessibilitySize { seal }
+            heading
+            Spacer(minLength: Theme.Space.xl)
+            PasscodePad(count: entry.count,
+                        length: PasscodeRule.requiredDigits,
+                        isEnabled: !lockedOut && !model.isOpening && !checking,
+                        onDigit: append,
+                        onDelete: deleteLast)
+            // The pad keeps its size and the flexible spacers give way
+            // around it, so it cannot shrink under the message line.
+            .layoutPriority(1)
+            .frame(maxHeight: 420)
+            messageLine
+            biometricsButton
+            forgotButton
+            Spacer(minLength: Theme.Space.s)
+        }
+        .padding(.horizontal, Theme.Space.xl)
+        .modifier(ShakeEffect(animatableData: attempts))
+    }
 
     private var seal: some View {
         ZStack {
@@ -107,10 +122,10 @@ struct LockView: View {
 
     private var messageLine: some View {
         Group {
-            if checking {
+            if checking || model.isOpening {
                 HStack(spacing: Theme.Space.s) {
                     ProgressView().controlSize(.small)
-                    Text("بنتحقق…")
+                    Text(checking ? "بنتحقق…" : "بفتح بالبصمة…")
                         .font(Theme.Text.footnote)
                         .foregroundStyle(Theme.inkSecondary)
                 }
@@ -152,13 +167,17 @@ struct LockView: View {
                 .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
-        .alert("الباسكود مش قابل للاسترجاع", isPresented: $showForgot) {
-            Button("تمام", role: .cancel) {}
-            Button("امسح الخزنة وابدأ", role: .destructive) {
-                Task { try? await model.abandonVault() }
+        .resetVaultConfirm(
+            isPresented: $showForgot,
+            message: "مفيش طريقة نرجّع الباسكود أو نفتح الصور من غيره. لو نسيته، تبدأ من جديد: الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned ومش هتتمسح."
+        ) {
+            Task {
+                do {
+                    try await model.abandonVault()
+                } catch {
+                    message = "مقدرتش أمسح الخزنة. جرّب تاني."
+                }
             }
-        } message: {
-            Text("مفيش طريقة نرجّع الباسكود أو نفتح الصور من غيره. لو نسيته، تبدأ من جديد: الملفات المشفرة هتتنقل لمجلد ومش هتتمسح.")
         }
     }
 

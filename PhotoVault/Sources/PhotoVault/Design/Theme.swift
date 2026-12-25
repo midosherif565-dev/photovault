@@ -75,6 +75,9 @@ enum Theme {
         static let huge: CGFloat = 44
         static let screen: CGFloat = 20
         static let gridGap: CGFloat = 2
+        /// What a scrolling screen leaves at the bottom so the floating tab bar
+        /// never sits on the last row. One number instead of four 116s.
+        static let bottomBarInset: CGFloat = 128
     }
 
     enum Radius {

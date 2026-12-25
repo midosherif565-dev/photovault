@@ -29,7 +29,7 @@ public struct PasscodeHasher {
     /// candidates per digit, so the hash has to be the expensive part: one
     /// million rounds puts a full sweep of the keyspace out of reach of a phone
     /// and keeps a single unlock to about a second.
-    public static let defaultIterations = 1_000_000
+    public static let defaultIterations = 2_000_000
     public static let saltLength = 32
     public static let hashLength = 32
 

@@ -47,11 +47,10 @@ struct RecentlyDeletedView: View {
                         }
                     }
                 }
-                .padding(.bottom, 116)
+                .padding(.bottom, Theme.Space.bottomBarInset)
             }
         }
         .scrollIndicators(.hidden)
-        .background(Theme.canvas)
         .navigationTitle(T.recentlyDeleted)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

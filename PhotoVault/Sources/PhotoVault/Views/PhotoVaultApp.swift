@@ -44,7 +44,6 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isCaptured = UIScreen.main.isCaptured
     @State private var showReset = false
-    @State private var resetWord = ""
 
     var body: some View {
         ZStack {
@@ -70,16 +69,15 @@ struct RootView: View {
             Theme.Haptics.prepare()
             await model.bootstrap()
         }
-        .alert("مسح الخزنة والبدء من جديد", isPresented: $showReset) {
-            TextField("اكتب: امسح", text: $resetWord)
-            Button("إلغاء", role: .cancel) { resetWord = "" }
-            Button("امسح", role: .destructive) {
-                guard resetWord == "امسح" else { return }
-                resetWord = ""
-                Task { try? await model.abandonVault() }
+        .resetVaultConfirm(isPresented: $showReset) {
+            Task {
+                do {
+                    try await model.abandonVault()
+                } catch {
+                    // The button used to do nothing at all when this failed.
+                    model.reportStartupFailure("مقدرتش أمسح الخزنة. الملفات زي ما هي. جرّب تاني.")
+                }
             }
-        } message: {
-            Text("الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned، ومش هتتمسح. بعدها تقدر تبدأ من جديد.")
         }
     }
 

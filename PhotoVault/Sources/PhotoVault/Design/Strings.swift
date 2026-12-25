@@ -36,7 +36,7 @@ enum T {
 
     // Library
     static let emptyTitle = "الخزنة فاضية"
-    static let emptyBody = "دوس + وهات صورك وفيديوهاتك. بتتشفّر قبل ما تتحفظ، وبتفضل على الجهاز ده بس."
+    static let emptyBody = "دوس + وهات صورك وفيديوهاتك. بتتشفّر قبل ما تتحفظ، وبتفضل على الجهاز ده بس. اللي بتحذفه بيروح لـ«المحذوفة» ويفضل ٣٠ يوم."
     static let emptyAction = "إضافة صور"
     static let noResultsTitle = "مفيش نتايج"
     static let noResultsBody = "جرّب شهر أو يوم تاني، أو شيل الفلاتر."
@@ -51,6 +51,8 @@ enum T {
     static let albumsEmpty = "لسه مفيش ألبومات"
     static let albumEmptyTitle = "الألبوم فاضي"
     static let albumEmptyBody = "لسه مفيش عناصر هنا. أي حاجة تضيفها هتظهر في الألبوم ده."
+    static let filteredEmptyTitle = "مفيش حاجة هنا بالفلتر ده"
+    static let filteredEmptyBody = "الشبكة دي بتجمع حاجة واحدة بس (زي المفضلة أو الفيديوهات). لسه مفيش عنصر فيها، أو اللي فيها اتحذف."
     static let deletedEmptyTitle = "مفيش حاجة محذوفة"
 
     // Viewer
@@ -97,7 +99,7 @@ enum T {
     static let itemsLabel = "العناصر"
     static let usedLabel = "المساحة المستخدمة"
     static let lockNow = "اقفل دلوقتي"
-    static let settingsFooter = "الصور بتتشفّر بـ AES-GCM والمفتاح محفوظ في Keychain الجهاز. مفيش نسخة على أي سيرفر."
+    static let settingsFooter = "الصور بتتشفّر بـ AES-GCM. المفتاح في Keychain الجهاز، ونسخة مشفّرة منه جنب الصور عشان لو الـKeychain اتمسح تفضل الصور قابلة للفتح. مفيش نسخة على أي سيرفر."
     static let immediately = "فورًا"
     static let thirtySeconds = "30 ثانية"
     static let oneMinute = "دقيقة"

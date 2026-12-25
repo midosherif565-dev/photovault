@@ -43,7 +43,6 @@ struct SettingsView: View {
                 .padding(.bottom, Theme.Space.xl)
             }
             .scrollIndicators(.hidden)
-            .background(Theme.canvas)
             .navigationTitle(T.settings)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -128,7 +127,13 @@ struct SettingsView: View {
                 ToggleRow(symbol: "faceid",
                           title: T.biometrics,
                           isOn: Binding(get: { model.biometricsEnabled },
-                                        set: { value in Task { await model.setBiometrics(value) } }))
+                                        set: { value in
+                                            Task {
+                                                if let reason = await model.setBiometrics(value) {
+                                                    settingsError = reason
+                                                }
+                                            }
+                                        }))
                 Hairline(inset: 54)
             }
 
@@ -255,6 +260,15 @@ struct SettingsView: View {
             .buttonStyle(.plain)
             .disabled(model.backupProgress)
             .accessibilityLabel("اعمل نسخة احتياطية مشفرة")
+
+            if let result = model.settingsResult {
+                Text(result)
+                    .font(Theme.Text.caption)
+                    .foregroundStyle(Theme.inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.Space.m)
+                    .padding(.bottom, Theme.Space.xs)
+            }
 
             if let backup = model.backupURL {
                 ShareLink(item: backup) {

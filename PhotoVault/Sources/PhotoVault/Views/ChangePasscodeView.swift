@@ -16,6 +16,10 @@ struct ChangePasscodeView: View {
     @State private var message: String?
     @State private var attempts: CGFloat = 0
     @State private var busy = false
+    /// The change is confirmed once, after the new code has been typed twice.
+    @State private var confirmChange = false
+    @State private var pendingCurrent = ""
+    @State private var pendingNew = ""
 
     private var digits: Int { PasscodeRule.requiredDigits }
 
@@ -46,9 +50,9 @@ struct ChangePasscodeView: View {
                                 onDelete: deleteLast)
                     .layoutPriority(1)
                     .frame(maxHeight: 420)
-                    Text(message ?? " ")
+                    Text(busy ? "بيتغيّر الباسكود…" : (message ?? " "))
                         .font(Theme.Text.footnote)
-                        .foregroundStyle(Theme.danger)
+                        .foregroundStyle(busy ? Theme.inkSecondary : Theme.danger)
                         .frame(minHeight: 22)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, Theme.Space.m)
@@ -59,6 +63,17 @@ struct ChangePasscodeView: View {
             }
             .navigationTitle(T.changePasscode)
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("تغيّر الباسكود؟",
+                                isPresented: $confirmChange,
+                                titleVisibility: .visible) {
+                Button("غيّره") { commit() }
+                Button(T.cancel, role: .cancel) {
+                    reset(to: .current)
+                    message = nil
+                }
+            } message: {
+                Text("الباسكود الجديد هو اللي هيفتح الخزنة من المرة الجاية.")
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(T.cancel) { dismiss() }
@@ -123,11 +138,20 @@ struct ChangePasscodeView: View {
                 withAnimation(.linear(duration: 0.42)) { attempts += 1 }
                 return
             }
-            let old = current
-            let updated = fresh
+            pendingCurrent = current
+            pendingNew = fresh
             entry = ""
-            busy = true
-            Task { @MainActor in
+            confirmChange = true
+        }
+    }
+
+    private func commit() {
+        let old = pendingCurrent
+        let updated = pendingNew
+        guard !updated.isEmpty else { return }
+        entry = ""
+        busy = true
+        Task { @MainActor in
                 defer { busy = false }
                 do {
                     try await model.changePasscode(current: old, new: updated)
@@ -153,7 +177,6 @@ struct ChangePasscodeView: View {
                     Theme.Haptics.failure()
                 }
             }
-        }
     }
 
     private func reset(to step: Step) {

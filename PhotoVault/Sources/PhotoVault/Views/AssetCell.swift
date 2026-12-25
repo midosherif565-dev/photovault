@@ -12,6 +12,7 @@ struct AssetCell: View {
     var selecting: Bool = false
 
     @State private var image: UIImage?
+    @State private var failed = false
     @State private var appeared = false
 
     /// What VoiceOver reads. The tile used to announce "photo, button" for
@@ -47,9 +48,19 @@ struct AssetCell: View {
                     .scaledToFill()
                     .transition(.opacity)
             } else {
-                Image(systemName: item.kind == .video ? "video" : "photo")
-                    .font(.system(size: 18, weight: .light))
-                    .foregroundStyle(Theme.inkTertiary.opacity(0.55))
+                // A thumbnail that could not be read left a grey square with
+                // nothing on it, which reads as a photo that is still loading.
+                VStack(spacing: 4) {
+                    Image(systemName: item.kind == .video ? "video" : "photo")
+                        .font(.system(size: 17, weight: .light))
+                    if failed {
+                        Text("مش قادر أقراها")
+                            .font(.system(size: 9))
+                            .lineLimit(1)
+                    }
+                }
+                .foregroundStyle(Theme.inkTertiary.opacity(failed ? 0.9 : 0.55))
+                .padding(4)
             }
 
             if selecting && !selected {
@@ -106,6 +117,8 @@ struct AssetCell: View {
             loader.load(item.id) { loaded in
                 if let loaded {
                     withAnimation(Theme.Motion.soft) { image = loaded }
+                } else {
+                    failed = true
                 }
             }
         }
