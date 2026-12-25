@@ -37,17 +37,21 @@ jobs:
     timeout-minutes: 45
     env:
       GIT_TERMINAL_PROMPT: "0"
-      WORK: ${{ runner.temp }}/src
-      ART: ${{ runner.temp }}/art
       # A run that executes no tests used to pass the gate, because the gate
       # only looked at exit codes and at whether an ipa existed. The suite has
       # to actually run.
       EXPECTED_TESTS: "95"
+      # WORK and ART used to be defined here from the runner context. That
+      # context does not exist at job level, so GitHub refused the whole file
+      # and the run died before any step ran. Each step sets them from
+      # RUNNER_TEMP, which is always present, instead.
 
     steps:
       - name: Read the source
         run: |
           set -euo pipefail
+          WORK="$RUNNER_TEMP/src"
+          ART="$RUNNER_TEMP/art"
           mkdir -p "$ART"
           git clone --quiet --depth 1 --branch "${{ github.ref_name }}" \
             "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$WORK"
@@ -76,6 +80,8 @@ jobs:
         working-directory: ${{ runner.temp }}/src/PhotoVault
         run: |
           set -euo pipefail
+          ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
           xcodegen generate --spec project.yml 2>&1 | tee "$ART/xcodegen.log"
           xcodebuild -list -project PhotoVault.xcodeproj 2>&1 | tee -a "$ART/xcodegen.log"
 
@@ -110,6 +116,8 @@ jobs:
         working-directory: ${{ runner.temp }}/src/PhotoVault
         run: |
           set -uo pipefail
+          ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
           xcodebuild test \
             -project PhotoVault.xcodeproj \
             -scheme PhotoVault \
@@ -132,6 +140,8 @@ jobs:
         working-directory: ${{ runner.temp }}/src/PhotoVault
         run: |
           set -euo pipefail
+          ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
           xcodebuild build \
             -project PhotoVault.xcodeproj \
             -scheme PhotoVault \
@@ -179,6 +189,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -uo pipefail
+          ART="$RUNNER_TEMP/art"
           LOG="$ART/tests.log"
           PASSED=0
           FAILED=0
@@ -237,6 +248,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          ART="$RUNNER_TEMP/art"
           cd "$ART"
           rm -rf publish
           mkdir publish
