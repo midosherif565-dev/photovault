@@ -339,19 +339,21 @@ struct AssetViewerView: View {
                             .environment(\.layoutDirection, .leftToRight)
                     }
                 }
+                // The modifiers belong to the HStack. Outside the if they were
+                // attached to the if itself, which a ViewBuilder does not allow.
+                .padding(.horizontal, Theme.Space.m)
+                .padding(.vertical, Theme.Space.s)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.6)
+                        )
+                )
+                .padding(.horizontal, Theme.Space.l)
+                .padding(.bottom, Theme.Space.l)
             }
-            .padding(.horizontal, Theme.Space.m)
-            .padding(.vertical, Theme.Space.s)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.6)
-                    )
-            )
-            .padding(.horizontal, Theme.Space.l)
-            .padding(.bottom, Theme.Space.l)
         }
     }
 
