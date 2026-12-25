@@ -56,7 +56,6 @@ enum T {
 
     // Viewer
     static let couldNotOpen = "العنصر ده مش عارف يتفتح."
-    static let viewerPreparing = "بيفك الملف…"
 
     // Search
     static let searchPrompt = "شهر، يوم، أو اسم ملف"

@@ -33,6 +33,16 @@ public enum PreviewExport {
         return item.kind == .video ? "mov" : "jpg"
     }
 
+    /// The order pages are written out in when the page on screen changes: the
+    /// page itself, then the way the finger is going, then the other way, then
+    /// the three beyond those on each side. One queue works through it in this
+    /// order, so the page that is about to be looked at is never behind one
+    /// that is not.
+    public static func prefetchOrder(direction: Int) -> [Int] {
+        let step = direction < 0 ? -1 : 1
+        return [0, step, -step, 2 * step, -2 * step, 3 * step, -3 * step]
+    }
+
     /// Which page the viewer opens on.
     ///
     /// The page the user tapped, when it is still in the strip. When it is not

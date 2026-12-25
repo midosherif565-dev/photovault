@@ -45,6 +45,17 @@ final class PreviewExportTests: XCTestCase {
         XCTAssertEqual(PreviewExport.fileExtension(for: item("photo.thisisnotanextension")), "jpg")
     }
 
+    // MARK: - Prefetch order
+
+    func testThePageAfterTheSwipeIsWrittenFirst() {
+        XCTAssertEqual(PreviewExport.prefetchOrder(direction: 1), [0, 1, -1, 2, -2, 3, -3])
+        XCTAssertEqual(PreviewExport.prefetchOrder(direction: -1), [0, -1, 1, -2, 2, -3, 3])
+    }
+
+    func testNoDirectionCountsAsForward() {
+        XCTAssertEqual(PreviewExport.prefetchOrder(direction: 0), [0, 1, -1, 2, -2, 3, -3])
+    }
+
     // MARK: - Start page
 
     private var pages: [VaultItem] {

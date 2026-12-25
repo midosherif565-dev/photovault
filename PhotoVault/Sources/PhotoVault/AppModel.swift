@@ -982,6 +982,25 @@ final class AppModel: ObservableObject {
         return url
     }
 
+    /// Where a page's decrypted copy lives, whether or not it was ever
+    /// written. QuickLook needs a URL even when the write failed, and its own
+    /// "cannot preview" page is a clearer answer than an empty screen.
+    func previewDestination(for item: VaultItem) -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("VaultPlayback", isDirectory: true)
+            .appendingPathComponent(item.id.uuidString + "." + PreviewExport.fileExtension(for: item),
+                                    isDirectory: false)
+    }
+
+    /// One copy, gone: for a write that lands after the viewer that asked for
+    /// it has closed.
+    func dropPreviewFile(for item: VaultItem) {
+        previewLock.lock()
+        let known = previewFiles.removeValue(forKey: item.id)
+        previewLock.unlock()
+        try? FileManager.default.removeItem(at: known ?? previewDestination(for: item))
+    }
+
     /// Drops the copies that are no longer near the page on screen. The viewer
     /// calls this as the user moves, so a long look through a library leaves
     /// three files behind at most, not one per photo.

@@ -49,7 +49,7 @@ jobs:
       # A run that executes no tests used to pass the gate, because the gate
       # only looked at exit codes and at whether an ipa existed. The suite has
       # to actually run.
-      EXPECTED_TESTS: "127"
+      EXPECTED_TESTS: "129"
       # WORK and ART used to be defined here from the runner context. That
       # context does not exist at job level, so GitHub refused the whole file
       # and the run died before any step ran. Each step sets them from
