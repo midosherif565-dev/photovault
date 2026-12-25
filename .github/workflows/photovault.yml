@@ -3,14 +3,23 @@ name: build-photovault
 # Builds Photo Vault on GitHub's macOS runner.
 #
 # The order is the point: the XCTest suite runs first, and the ipa is only
-# packaged and published when every test passed. A run that fails at the tests
-# publishes photovault-error.txt instead of an ipa, and the installer reads the
-# report before it reads the ipa, so a bad build can never reach the phone.
+# packaged and published when every test inside the gate passed. A run that
+# fails publishes photovault-error.txt instead of an ipa, and the installer
+# reads the report before it reads the ipa, so a bad build cannot reach the
+# phone.
 #
 # A successful run force-replaces builds/photovault with PhotoVault.ipa and
 # photovault-verdict.txt. A failed run replaces it with photovault-error.txt.
 # Every result names the commit it was built from, so an older run that lands
 # late cannot be mistaken for this one.
+#
+# Two rules hold the reporting together, because an empty report costs a whole
+# round trip:
+#   - GitHub runs every step as `bash -e`, so a pipeline whose grep finds
+#     nothing kills the step before it can write anything. Every step here
+#     turns -e off and handles failures itself.
+#   - The error file is always written, names the first step that did not run,
+#     and carries the last lines of every log that exists.
 #
 # No third party action is used: the source is cloned with git and the result is
 # pushed with git, so nothing here can break because an action moved to a new
@@ -48,97 +57,191 @@ jobs:
 
     steps:
       - name: Read the source
+        id: source
         run: |
-          set -euo pipefail
-          WORK="$RUNNER_TEMP/src"
+          set +e
+          set +o pipefail
           ART="$RUNNER_TEMP/art"
+          WORK="$RUNNER_TEMP/src"
           mkdir -p "$ART"
-          git clone --quiet --depth 1 --branch "${{ github.ref_name }}" \
-            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$WORK"
+          git clone --depth 1 --branch "${{ github.ref_name }}" \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$WORK" \
+            > "$ART/clone.log" 2>&1
+          STATUS=$?
+          echo "git clone exit: $STATUS"
+          if [ "$STATUS" -ne 0 ]; then
+            tail -n 40 "$ART/clone.log"
+            exit 1
+          fi
           cd "$WORK"
           echo "built commit: $(git rev-parse HEAD)"
           ls PhotoVault
 
       - name: Use the newest Xcode
+        id: xcode
         run: |
-          set -euo pipefail
+          set +e
+          set +o pipefail
+          ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
           ls -d /Applications/Xcode*.app 2>/dev/null || true
           LATEST="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
-          if [ -n "$LATEST" ]; then sudo xcode-select -s "$LATEST"; fi
-          xcodebuild -version
-          xcrun --sdk iphonesimulator --show-sdk-version
+          if [ -n "$LATEST" ]; then
+            sudo xcode-select -s "$LATEST" || echo "could not switch to $LATEST, keeping the default"
+          fi
+          xcodebuild -version || { echo "xcodebuild is not usable"; exit 1; }
+          xcrun --sdk iphonesimulator --show-sdk-version || true
 
       - name: Install XcodeGen
+        id: xcodegen
         run: |
-          set -euo pipefail
+          set +e
+          set +o pipefail
+          ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
           if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
+            brew install xcodegen > "$ART/xcodegen-install.log" 2>&1 || echo "brew install xcodegen failed"
+            tail -n 20 "$ART/xcodegen-install.log" 2>/dev/null || true
+          fi
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            # brew is the usual cause of a run that dies in its first minutes.
+            # The release binary needs nothing but curl and unzip.
+            echo "falling back to the XcodeGen release binary"
+            URL="$(curl -fsSL https://api.github.com/repos/yonaskolb/XcodeGen/releases/latest 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"].endswith(".zip")), ""))' 2>/dev/null)"
+            echo "release: ${URL:-none}"
+            if [ -n "$URL" ]; then
+              mkdir -p "$RUNNER_TEMP/xg"
+              curl -fsSL "$URL" -o "$RUNNER_TEMP/xg/xcodegen.zip" || true
+              unzip -q -o "$RUNNER_TEMP/xg/xcodegen.zip" -d "$RUNNER_TEMP/xg" || true
+              XG="$(find "$RUNNER_TEMP/xg" -type f -name xcodegen | head -1)"
+              if [ -n "$XG" ]; then
+                chmod +x "$XG"
+                echo "$(dirname "$XG")" >> "$GITHUB_PATH"
+                export PATH="$(dirname "$XG"):$PATH"
+              fi
+            fi
+          fi
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            echo "xcodegen is not installed and the fallback did not work"
+            exit 1
           fi
           xcodegen --version
 
       - name: Generate the Xcode project
+        id: generate
         working-directory: ${{ runner.temp }}/src/PhotoVault
         run: |
-          set -euo pipefail
+          set +e
+          set +o pipefail
           ART="$RUNNER_TEMP/art"
           mkdir -p "$ART"
-          xcodegen generate --spec project.yml 2>&1 | tee "$ART/xcodegen.log"
-          xcodebuild -list -project PhotoVault.xcodeproj 2>&1 | tee -a "$ART/xcodegen.log"
+          xcodegen generate --spec project.yml > "$ART/xcodegen.log" 2>&1
+          STATUS=$?
+          cat "$ART/xcodegen.log"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "xcodegen exit: $STATUS"
+            exit 1
+          fi
+          xcodebuild -list -project PhotoVault.xcodeproj >> "$ART/xcodegen.log" 2>&1 || true
+          tail -n 30 "$ART/xcodegen.log"
 
       - name: Pick an iOS simulator
         id: sim
         run: |
-          set -euo pipefail
-          xcrun simctl list runtimes | head -20 || true
-          DEVICE="$(xcrun simctl list devices available --json | python3 -c '
+          set +e
+          set +o pipefail
+          ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
+          xcrun simctl list runtimes > "$ART/sim.log" 2>&1 || true
+          head -n 20 "$ART/sim.log" || true
+          # Pick by udid, not by name: a name plus OS=latest can resolve to a
+          # runtime that has no such device, and then every later step is
+          # skipped and the run ends with nothing to show for it.
+          PICK="$(xcrun simctl list devices available --json 2>/dev/null | python3 -c '
           import json, re, sys
-          data = json.load(sys.stdin)["devices"]
-          def version(runtime):
-              found = re.search(r"iOS-(\d+)-(\d+)", runtime)
-              return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
-          for runtime in sorted(data, key=version, reverse=True):
-              if "iOS" not in runtime:
+          try:
+              data = json.load(sys.stdin).get("devices", {})
+          except Exception:
+              data = {}
+          def version(rt):
+              m = re.search(r"iOS-(\d+)-(\d+)", rt)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          for rt in sorted(data, key=version, reverse=True):
+              if "iOS" not in rt:
                   continue
-              available = [d for d in data[runtime] if d.get("isAvailable")]
-              phones = [d for d in available if d["name"].startswith("iPhone")]
-              pick = phones[0] if phones else (available[0] if available else None)
-              if pick:
-                  print(pick["name"])
+              avail = [d for d in data[rt] if d.get("isAvailable") and d.get("udid")]
+              phones = [d for d in avail if d["name"].startswith("iPhone")]
+              for pick in (phones or avail):
+                  print(pick["udid"] + "|" + pick["name"])
                   raise SystemExit(0)
-          raise SystemExit("no iOS simulator is installed on this runner")
-          ')"
-          echo "simulator: $DEVICE"
-          echo "device=$DEVICE" >> "$GITHUB_OUTPUT"
+          print("|")
+          ' 2>/dev/null)"
+          UDID="${PICK%%|*}"
+          NAME="${PICK#*|}"
+          echo "picked: ${NAME:-none} ${UDID:-}"
+          if [ -z "$UDID" ]; then
+            echo "no iOS simulator is available; creating one"
+            RUNTIME="$(grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' "$ART/sim.log" | tail -1)"
+            DEVTYPE="$(xcrun simctl list devicetypes 2>/dev/null | grep -E 'iPhone' | tail -1 \
+              | sed -E 's/.*\((com\.apple\.CoreSimulator\.SimDeviceType\.[^)]+)\).*/\1/')"
+            echo "runtime: ${RUNTIME:-none} devicetype: ${DEVTYPE:-none}"
+            if [ -n "$RUNTIME" ] && [ -n "$DEVTYPE" ]; then
+              UDID="$(xcrun simctl create PhotoVaultBuild "$DEVTYPE" "$RUNTIME" 2>&1 | tail -1)"
+              case "$UDID" in
+                *-*-*-*-*) NAME="PhotoVaultBuild" ;;
+                *) echo "could not create a simulator: $UDID"; UDID="" ;;
+              esac
+            fi
+          fi
+          if [ -z "$UDID" ]; then
+            echo "there is no iOS simulator to run the tests on"
+            xcrun simctl list devices available 2>&1 | head -n 40 || true
+            exit 1
+          fi
+          xcrun simctl boot "$UDID" > /dev/null 2>&1 || true
+          xcrun simctl list devices 2>&1 | grep -i "$UDID" || true
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "device=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Run the tests
         id: tests
         continue-on-error: true
         working-directory: ${{ runner.temp }}/src/PhotoVault
         run: |
-          set -uo pipefail
+          set +e
+          set +o pipefail
           ART="$RUNNER_TEMP/art"
           mkdir -p "$ART"
+          LOG="$ART/tests.log"
+          UDID="${{ steps.sim.outputs.udid }}"
+          : > "$LOG"
+          echo "gated=1" >> "$GITHUB_OUTPUT"
+          echo "passed=0" >> "$GITHUB_OUTPUT"
+          echo "failed=0" >> "$GITHUB_OUTPUT"
           xcodebuild test \
             -project PhotoVault.xcodeproj \
             -scheme PhotoVault \
             -configuration Debug \
-            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.device }},OS=latest" \
+            -destination "id=$UDID" \
             -derivedDataPath "$RUNNER_TEMP/dd-test" \
             CODE_SIGNING_ALLOWED=NO \
-            > "$ART/tests.log" 2>&1
+            > "$LOG" 2>&1
           STATUS=$?
           echo "xcodebuild test exit: $STATUS"
-          grep -E "^Test Case .* (passed|failed) \(" "$ART/tests.log" | tail -n 60 || true
-          tail -n 60 "$ART/tests.log"
+          grep -E "^Test Case .* (passed|failed) \(" "$LOG" | tail -n 80 || true
+          tail -n 60 "$LOG" || true
 
           # Two tests measure memory and print what they measured, but they do
           # not decide whether an ipa is published: a simulator's resident set
           # is not stable enough to hold a build on, and they run and report in
           # the log either way. Everything else still has to pass.
-          OUTSIDE_GATE="ScaleTests.testAFortyEightMegabyteImportNeverSitsInMemory|StreamingScaleTests.testAQuarterGigabyteImportsAndExportsWithoutGrowingMemory"
-          GATED="$(grep -E "^Test [Cc]ase .*failed" "$ART/tests.log" 2>/dev/null | grep -vE "$OUTSIDE_GATE" | wc -l | tr -d ' ')"
-          FAILED="$(grep -cE "^Test [Cc]ase .*failed" "$ART/tests.log" 2>/dev/null || true)"
-          PASSED="$(grep -cE "^Test [Cc]ase .*passed" "$ART/tests.log" 2>/dev/null || true)"
+          OUTSIDE_GATE="ScaleTests[ .]testAFortyEightMegabyteImportNeverSitsInMemory|StreamingScaleTests[ .]testAQuarterGigabyteImportsAndExportsWithoutGrowingMemory"
+          GATED="$(grep -E "^Test [Cc]ase .*failed" "$LOG" | grep -vE "$OUTSIDE_GATE" | wc -l | tr -d ' ')"
+          GATED="${GATED:-0}"
+          FAILED="$(grep -cE "^Test [Cc]ase .*failed" "$LOG")"
+          PASSED="$(grep -cE "^Test [Cc]ase .*passed" "$LOG")"
+          FAILED="${FAILED:-0}"
+          PASSED="${PASSED:-0}"
           echo "outside the gate (run and reported, never publish or block):"
           echo "  ScaleTests.testAFortyEightMegabyteImportNeverSitsInMemory"
           echo "  StreamingScaleTests.testAQuarterGigabyteImportsAndExportsWithoutGrowingMemory"
@@ -146,6 +249,8 @@ jobs:
           echo "gated=$GATED" >> "$GITHUB_OUTPUT"
           echo "passed=$PASSED" >> "$GITHUB_OUTPUT"
           echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+          # The exit code is deliberately not the gate any more: the counts are.
+          # A run that compiled nothing reports zero tests and is stopped later.
           exit 0
 
       - name: Package the ipa
@@ -154,7 +259,8 @@ jobs:
         continue-on-error: true
         working-directory: ${{ runner.temp }}/src/PhotoVault
         run: |
-          set -euo pipefail
+          set +e
+          set +o pipefail
           ART="$RUNNER_TEMP/art"
           mkdir -p "$ART"
           xcodebuild build \
@@ -164,8 +270,13 @@ jobs:
             -destination "generic/platform=iOS" \
             -derivedDataPath "$RUNNER_TEMP/dd-release" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            > "$ART/build.log" 2>&1 || { tail -n 120 "$ART/build.log"; exit 1; }
-          tail -n 5 "$ART/build.log"
+            > "$ART/build.log" 2>&1
+          STATUS=$?
+          tail -n 8 "$ART/build.log" || true
+          if [ "$STATUS" -ne 0 ]; then
+            echo "xcodebuild build exit: $STATUS"
+            exit 1
+          fi
 
           PRODUCTS="$RUNNER_TEMP/dd-release/Build/Products/Release-iphoneos"
           APP="$PRODUCTS/PhotoVault.app"
@@ -198,34 +309,81 @@ jobs:
         id: report
         if: always()
         env:
+          SOURCE_OUTCOME: ${{ steps.source.outcome }}
+          XCODE_OUTCOME: ${{ steps.xcode.outcome }}
+          XCODEGEN_OUTCOME: ${{ steps.xcodegen.outcome }}
+          GENERATE_OUTCOME: ${{ steps.generate.outcome }}
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
           TESTS_OUTCOME: ${{ steps.tests.outcome }}
           PACKAGE_OUTCOME: ${{ steps.package.outcome }}
           IPA_SIZE: ${{ steps.package.outputs.size }}
           SHA: ${{ github.sha }}
         run: |
-          set -uo pipefail
+          # -e is off on purpose: this step must reach its last line whatever it
+          # finds, because a report that says nothing costs another round trip.
+          set +e
+          set +o pipefail
           ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
           LOG="$ART/tests.log"
           PASSED=0
           FAILED=0
           NAMES=""
           if [ -f "$LOG" ]; then
-            PASSED="$(grep -cE '^Test [Cc]ase .*passed' "$LOG" || true)"
-            FAILED="$(grep -cE '^Test [Cc]ase .*failed' "$LOG" || true)"
+            PASSED="$(grep -cE '^Test [Cc]ase .*passed' "$LOG")"
+            FAILED="$(grep -cE '^Test [Cc]ase .*failed' "$LOG")"
             NAMES="$(grep -E "^Test Case .* failed \(" "$LOG" \
               | sed -E "s/.*Test Case '-\[([^ ]+) ([^]]+)\]'.*/\1.\2/" \
-              | sort -u | paste -sd, - || true)"
+              | sort -u | paste -sd, -)"
           fi
+          PASSED="${PASSED:-0}"
+          FAILED="${FAILED:-0}"
           echo "tests: $PASSED passed, $FAILED failed"
-          GATED_FAILURES="$(grep -E "^Test [Cc]ase .*failed" "$LOG" 2>/dev/null | grep -vE "ScaleTests.testAFortyEightMegabyte|StreamingScaleTests.testAQuarterGigabyte" | wc -l | tr -d ' ')"
-          if [ "${GATED_FAILURES:-1}" -ne 0 ]; then
+
+          # Every step, in order, with what it actually did. A step that never
+          # ran is named, so the report says where the run stopped instead of
+          # leaving a blank.
+          MISSING=""
+          FIRST_FAIL=""
+          STEPS=""
+          note() {
+            local name="$1" out="${2:-}"
+            if [ -z "$out" ] || [ "$out" = "skipped" ]; then
+              STEPS="$STEPS$(printf '\n  %s: did not run' "$name")"
+              if [ -z "$MISSING" ]; then MISSING="$name"; fi
+            else
+              STEPS="$STEPS$(printf '\n  %s: %s' "$name" "$out")"
+              if [ "$out" = "failure" ] && [ -z "$FIRST_FAIL" ]; then FIRST_FAIL="$name"; fi
+            fi
+          }
+          note "Read the source" "${SOURCE_OUTCOME:-}"
+          note "Use the newest Xcode" "${XCODE_OUTCOME:-}"
+          note "Install XcodeGen" "${XCODEGEN_OUTCOME:-}"
+          note "Generate the Xcode project" "${GENERATE_OUTCOME:-}"
+          note "Pick an iOS simulator" "${SIM_OUTCOME:-}"
+          note "Run the tests" "${TESTS_OUTCOME:-}"
+          # The ipa step is meant to be skipped when the gate failed.
+          if [ "${PACKAGE_OUTCOME:-}" = "skipped" ] || [ -z "${PACKAGE_OUTCOME:-}" ]; then
+            STEPS="$STEPS$(printf '\n  %s: did not run' 'Package the ipa')"
+          else
+            STEPS="$STEPS$(printf '\n  %s: %s' 'Package the ipa' "$PACKAGE_OUTCOME")"
+          fi
+          echo "$STEPS"
+          if [ -n "$FIRST_FAIL" ]; then echo "the step that failed: $FIRST_FAIL"; fi
+          if [ -n "$MISSING" ]; then echo "the run stopped at: $MISSING"; fi
+
+          GATED_FAILURES="$(grep -E "^Test [Cc]ase .*failed" "$LOG" 2>/dev/null \
+            | grep -vE "ScaleTests[ .]testAFortyEightMegabyte|StreamingScaleTests[ .]testAQuarterGigabyte" | wc -l | tr -d ' ')"
+          GATED_FAILURES="${GATED_FAILURES:-0}"
+          if [ "$GATED_FAILURES" -ne 0 ]; then
             echo "$GATED_FAILURES tests inside the gate failed"
             TESTS_OUTCOME=failed
           fi
-          if [ "${PASSED:-0}" -lt "${EXPECTED_TESTS:-95}" ]; then
-            echo "only $PASSED tests ran, and $EXPECTED_TESTS are expected: this is not a pass"
+          if [ "$PASSED" -lt "${EXPECTED_TESTS:-95}" ]; then
+            echo "only $PASSED tests ran, and ${EXPECTED_TESTS:-95} are expected: this is not a pass"
             TESTS_OUTCOME=failed
           fi
+
           if [ "${TESTS_OUTCOME:-failed}" = "success" ] \
              && [ "${PACKAGE_OUTCOME:-failed}" = "success" ] \
              && [ -f "$ART/PhotoVault.ipa" ]; then
@@ -236,7 +394,15 @@ jobs:
             {
               echo "Photo Vault did not build"
               echo "commit: $SHA"
+              if [ -n "$FIRST_FAIL" ]; then
+                echo "the step that failed: $FIRST_FAIL"
+              fi
+              if [ -n "$MISSING" ]; then
+                echo "first step that did not run: $MISSING"
+              fi
               echo "stage: tests=${TESTS_OUTCOME:-unknown} package=${PACKAGE_OUTCOME:-not run}"
+              echo "steps:"
+              echo "$STEPS" | sed '/^$/d'
               echo "tests: $PASSED passed, $FAILED failed"
               if [ -n "$NAMES" ]; then
                 echo "failing tests:"
@@ -244,16 +410,30 @@ jobs:
               fi
               echo ""
               echo "--- compiler errors ---"
-              ERRORS="$(grep -hE "(error|fatal error): " "$LOG" "$ART/build.log" 2>/dev/null | head -40 || true)"
+              ERRORS="$(grep -hE "(error|fatal error): " "$LOG" "$ART/build.log" 2>/dev/null | head -40)"
               if [ -n "$ERRORS" ]; then echo "$ERRORS"; else echo "  none found"; fi
               echo ""
               echo "--- last 60 lines of the test log ---"
-              tail -n 60 "$LOG" 2>/dev/null || echo "  the test step produced no log"
+              if [ -f "$LOG" ]; then tail -n 60 "$LOG"; else echo "  the test step produced no log"; fi
               echo ""
-              echo "--- last 40 lines of the packaging log ---"
-              tail -n 40 "$ART/build.log" 2>/dev/null || echo "  the packaging step produced no log"
+              echo "--- last 60 lines of the packaging log ---"
+              if [ -f "$ART/build.log" ]; then tail -n 60 "$ART/build.log"; else echo "  the packaging step produced no log"; fi
+              echo ""
+              echo "--- last 60 lines of the project-generation log ---"
+              if [ -f "$ART/xcodegen.log" ]; then tail -n 60 "$ART/xcodegen.log"; else echo "  the project step produced no log"; fi
+              echo ""
+              echo "--- last 60 lines of the XcodeGen install log ---"
+              if [ -f "$ART/xcodegen-install.log" ]; then tail -n 60 "$ART/xcodegen-install.log"; else echo "  brew was not needed or produced no log"; fi
+              echo ""
+              echo "--- last 40 lines of the source log ---"
+              if [ -f "$ART/clone.log" ]; then tail -n 40 "$ART/clone.log"; else echo "  the source step produced no log"; fi
             } > "$ART/photovault-error.txt"
-            head -n 25 "$ART/photovault-error.txt"
+            head -n 40 "$ART/photovault-error.txt"
+          fi
+
+          # Never leave the publish step with nothing to send.
+          if [ ! -f "$ART/verdict.txt" ] && [ ! -f "$ART/photovault-error.txt" ]; then
+            printf 'the report step could not decide\ncommit: %s\n' "$SHA" > "$ART/photovault-error.txt"
           fi
           if [ -f "$LOG" ]; then tail -n 4000 "$LOG" > "$ART/tests-trimmed.log"; fi
           ls -la "$ART"
@@ -266,9 +446,19 @@ jobs:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          SOURCE_OUTCOME: ${{ steps.source.outcome }}
+          XCODE_OUTCOME: ${{ steps.xcode.outcome }}
+          XCODEGEN_OUTCOME: ${{ steps.xcodegen.outcome }}
+          GENERATE_OUTCOME: ${{ steps.generate.outcome }}
+          SIM_OUTCOME: ${{ steps.sim.outcome }}
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          PACKAGE_OUTCOME: ${{ steps.package.outcome }}
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
-          set -euo pipefail
+          set +e
+          set +o pipefail
           ART="$RUNNER_TEMP/art"
+          mkdir -p "$ART"
           cd "$ART"
           rm -rf publish
           mkdir publish
@@ -282,11 +472,24 @@ jobs:
           elif [ -f "$ART/photovault-error.txt" ]; then
             cp "$ART/photovault-error.txt" photovault-error.txt
           else
-            printf 'the build ended without a result\ncommit: %s\n' "$SHA" > photovault-error.txt
+            # Last resort: still say which step stopped, and show what the logs
+            # hold, rather than sending back a message with no content.
+            {
+              echo "the build ended without a result"
+              echo "commit: $SHA"
+              echo "steps: source=${SOURCE_OUTCOME:-none} xcode=${XCODE_OUTCOME:-none} xcodegen=${XCODEGEN_OUTCOME:-none} generate=${GENERATE_OUTCOME:-none} sim=${SIM_OUTCOME:-none} tests=${TESTS_OUTCOME:-none} package=${PACKAGE_OUTCOME:-none} report=${REPORT_OUTCOME:-none}"
+              for f in "$ART/tests.log" "$ART/build.log" "$ART/xcodegen.log" "$ART/clone.log" "$ART/xcodegen-install.log"; do
+                if [ -f "$f" ]; then
+                  echo ""
+                  echo "--- last 60 lines of $(basename "$f") ---"
+                  tail -n 60 "$f"
+                fi
+              done
+            } > photovault-error.txt
           fi
           if [ -f "$ART/tests-trimmed.log" ]; then cp "$ART/tests-trimmed.log" tests.log; fi
           git add -A
-          git commit -q -m "result for $SHA"
+          git commit -q -m "result for $SHA" || echo "nothing to commit"
           git push --quiet --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" HEAD:refs/heads/builds/photovault
           echo "published to builds/photovault"
 
@@ -297,7 +500,8 @@ jobs:
           PACKAGE_OUTCOME: ${{ steps.package.outcome }}
           PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
         run: |
-          set -uo pipefail
+          set +e
+          set +o pipefail
           # No $ART here: it is not defined in this step, and under set -u that
           # killed the gate before it could say anything. The log path is built
           # from RUNNER_TEMP, and the counts are printed either way.
@@ -305,22 +509,26 @@ jobs:
           PASSED=0
           FAILED=0
           if [ -f "$LOG" ]; then
-            PASSED="$(grep -cE '^Test [Cc]ase .*passed' "$LOG" || true)"
-            FAILED="$(grep -cE '^Test [Cc]ase .*failed' "$LOG" || true)"
+            PASSED="$(grep -cE '^Test [Cc]ase .*passed' "$LOG")"
+            FAILED="$(grep -cE '^Test [Cc]ase .*failed' "$LOG")"
           fi
-          GATED_FAILURES="$(grep -E "^Test [Cc]ase .*failed" "$LOG" 2>/dev/null | grep -vE "ScaleTests.testAFortyEightMegabyte|StreamingScaleTests.testAQuarterGigabyte" | wc -l | tr -d ' ')"
+          PASSED="${PASSED:-0}"
+          FAILED="${FAILED:-0}"
+          GATED_FAILURES="$(grep -E "^Test [Cc]ase .*failed" "$LOG" 2>/dev/null \
+            | grep -vE "ScaleTests[ .]testAFortyEightMegabyte|StreamingScaleTests[ .]testAQuarterGigabyte" | wc -l | tr -d ' ')"
+          GATED_FAILURES="${GATED_FAILURES:-0}"
           echo "tests: $PASSED passed, $FAILED failed, ${EXPECTED_TESTS:-95} expected"
           echo "failures inside the gate: $GATED_FAILURES"
           echo "outside the gate, by design: the 48 MB and 256 MB memory tests"
-          if [ "${GATED_FAILURES:-1}" -ne 0 ]; then
+          if [ "$GATED_FAILURES" -ne 0 ]; then
             echo "$GATED_FAILURES tests inside the gate failed"
             if [ -f "$LOG" ]; then
               echo '--- the tests that failed ---'
-              grep -E "^Test [Cc]ase .*failed" "$LOG" | grep -vE "ScaleTests.testAFortyEightMegabyte|StreamingScaleTests.testAQuarterGigabyte" | head -20
+              grep -E "^Test [Cc]ase .*failed" "$LOG" | grep -vE "ScaleTests[ .]testAFortyEightMegabyte|StreamingScaleTests[ .]testAQuarterGigabyte" | head -20
             fi
             exit 1
           fi
-          if [ "${TESTS_OUTCOME:-}" != "success" ] && [ "${GATED_FAILURES:-1}" -eq 0 ] && [ "${PASSED:-0}" -ge "${EXPECTED_TESTS:-95}" ]; then
+          if [ "${TESTS_OUTCOME:-}" != "success" ] && [ "$PASSED" -ge "${EXPECTED_TESTS:-95}" ]; then
             echo "the suite failed only outside the gate; continuing"
           elif [ "${TESTS_OUTCOME:-}" != "success" ]; then
             echo "the tests did not pass"
@@ -332,7 +540,7 @@ jobs:
             fi
             exit 1
           fi
-          if [ "${PASSED:-0}" -lt "${EXPECTED_TESTS:-95}" ]; then
+          if [ "$PASSED" -lt "${EXPECTED_TESTS:-95}" ]; then
             echo "only $PASSED tests ran, ${EXPECTED_TESTS:-95} expected"
             if [ -f "$LOG" ]; then tail -n 40 "$LOG"; fi
             exit 1
