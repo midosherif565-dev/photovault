@@ -13,6 +13,7 @@ struct PasscodeSetupView: View {
     /// the pad stayed live, the dots stayed empty, and a second setPasscode
     /// could run on top of the first.
     @State private var busy = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var digits: Int { PasscodeRule.requiredDigits }
 
@@ -20,26 +21,42 @@ struct PasscodeSetupView: View {
         ZStack {
             LockBackdrop()
 
-            VStack(spacing: 0) {
-                Spacer(minLength: Theme.Space.l)
-                seal
-                steps
-                heading
-                Spacer(minLength: Theme.Space.l)
-                PasscodePad(count: entry.count,
-                            length: digits,
-                            isEnabled: !busy,
-                            onDigit: append,
-                            onDelete: deleteLast)
-                .layoutPriority(1)
-                .frame(maxHeight: 420)
-                messageLine
-                Spacer(minLength: Theme.Space.s)
+            Group {
+                // At the accessibility text sizes the pad plus its messages are
+                // taller than the screen, and nothing here could scroll. The
+                // normal case is untouched: no scroll view, no change.
+                if typeSize.isAccessibilitySize {
+                    ScrollView { column }
+                } else {
+                    column
+                }
             }
-            .padding(.horizontal, Theme.Space.xl)
-            .modifier(ShakeEffect(animatableData: attempts))
         }
         .onAppear { Theme.Haptics.prepare() }
+    }
+
+    private var column: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: Theme.Space.l)
+            // The seal is decoration; at the big sizes the room it takes is the
+            // room the pad and the message need.
+            if !typeSize.isAccessibilitySize { seal }
+            steps
+            heading
+            Spacer(minLength: Theme.Space.l)
+            PasscodePad(count: entry.count,
+                        length: digits,
+                        isEnabled: !busy,
+                        onDigit: append,
+                        onDelete: deleteLast)
+            .layoutPriority(1)
+            .frame(height: typeSize.isAccessibilitySize ? 420 : nil)
+            .frame(maxHeight: typeSize.isAccessibilitySize ? nil : 420)
+            messageLine
+            Spacer(minLength: Theme.Space.s)
+        }
+        .padding(.horizontal, Theme.Space.xl)
+        .modifier(ShakeEffect(animatableData: attempts))
     }
 
     private var seal: some View {

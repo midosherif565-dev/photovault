@@ -9,6 +9,29 @@ final class LockControllerTests: XCTestCase {
         LockController(store: store, attempts: attempts, now: clock.provider, uptime: { clock.now.timeIntervalSince1970 }, iterations: 200)
     }
 
+    /// The record in the Keychain can come back unreadable while the files are
+    /// fine. The envelope still proves the code, so a fresh record is written
+    /// instead of leaving the keypad dead for ever.
+    func testARecordThatCannotBeReadIsAdoptedOnceTheCodeIsKnown() throws {
+        let seeded = InMemoryPasscodeRecordStore()
+        try makeLock(store: seeded).setPasscode("24681024")
+        let store = FailingRecordStore(record: seeded.record)
+        store.failLoad = true
+
+        let lock = makeLock(store: store)
+        XCTAssertTrue(lock.isUnavailable, "an unreadable record must not look like no passcode")
+        XCTAssertEqual(lock.unlock(passcode: "24681024"), .unavailable)
+
+        try lock.adoptPasscode("24681024")
+        XCTAssertEqual(lock.state, .unlocked)
+        XCTAssertFalse(lock.isUnavailable)
+        XCTAssertNoThrow(try lock.verifyCurrentPasscode("24681024"))
+
+        // And the record it wrote is the one that opens after a restart.
+        let afterRestart = makeLock(store: store)
+        XCTAssertEqual(afterRestart.unlock(passcode: "24681024"), .success)
+    }
+
     func testStartsAskingForAPasscodeWhenNoneIsSet() {
         let lock = makeLock()
         XCTAssertEqual(lock.state, .needsPasscode)
@@ -231,5 +254,26 @@ private final class BrokenPasscodeStore: PasscodeRecordStore {
 
     func saveRecord(_ record: PasscodeHasher.Record?) throws {
         throw PasscodeStoreError.corruptRecord
+    }
+}
+
+/// A record store whose read can be made to fail, the way the Keychain does
+/// when it is not available yet.
+private final class FailingRecordStore: PasscodeRecordStore {
+    var record: PasscodeHasher.Record?
+    var failLoad = false
+
+    init(record: PasscodeHasher.Record?) {
+        self.record = record
+    }
+
+    func loadRecord() throws -> PasscodeHasher.Record? {
+        if failLoad { throw PasscodeStoreError.unreadable }
+        return record
+    }
+
+    func saveRecord(_ record: PasscodeHasher.Record?) throws {
+        self.record = record
+        failLoad = false
     }
 }

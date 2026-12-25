@@ -107,9 +107,9 @@ struct RecentlyDeletedView: View {
             Text(T.purgeForeverBody)
         }
         .fullScreenCover(item: $viewing) { item in
-            AssetViewerView(model: model, startItem: item, items: model.deletedItems)
-                .environment(\.layoutDirection, .leftToRight)
-                .navigationTransition(.zoom(sourceID: item.id, in: zoom))
+            // QuickLook brings the zoom, the player and the paging, so the
+            // cover hands it the strip and the page it opened on.
+            SystemViewer(model: model, startItem: item, items: model.deletedItems)
         }
     }
 

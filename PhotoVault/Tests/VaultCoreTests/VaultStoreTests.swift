@@ -16,6 +16,26 @@ final class VaultStoreTests: XCTestCase {
         }
     }
 
+    /// A write that lands after the vault closed is how a journal ends up with
+    /// two owners. Every path that changes or reads the store refuses it.
+    func testAWriteAfterCloseIsRefused() throws {
+        let store = try Fixture.makeStore(directory: directory)
+        let item = try store.importMedia(Fixture.pngData(),
+                                         kind: .photo,
+                                         originalFilename: "IMG_0002.png",
+                                         capturedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        store.close()
+
+        for attempt in [ { try store.setFavorite(true, id: item.id) },
+                         { try store.moveToRecentlyDeleted(id: item.id) },
+                         { _ = try store.readMedia(id: item.id) } ] {
+            XCTAssertThrowsError(try attempt()) { error in
+                XCTAssertEqual(error as? VaultStore.StoreError, .closed,
+                               "a closed store answered with \(error) instead of refusing")
+            }
+        }
+    }
+
     func testImportThenReadBackGivesTheSameBytes() throws {
         let store = try Fixture.makeStore(directory: directory)
         let original = Fixture.pngData()

@@ -231,6 +231,9 @@ final class AppModel: ObservableObject {
                         guard recovered > 0 else { throw error }
                     }
                     let store = try VaultStore(paths: paths, index: index, key: key)
+                    // Nothing decrypted from a previous run survives into this
+                    // one: the whole playback folder goes as the vault opens.
+                    store.purgeTemporaryExports()
                     // The journal came back from its backup copy, so it can be
                     // a few imports behind the media folder. Sweep the files
                     // the same way a rebuild does instead of opening a vault
@@ -403,7 +406,7 @@ final class AppModel: ObservableObject {
         cancelRequested = true
         store?.close()
         store = nil
-        clearPlaybackFiles()
+        clearPreviewFiles()
         coordinator = nil
         masterKey = nil
         thumbnails.clear()
@@ -942,52 +945,61 @@ final class AppModel: ObservableObject {
            success: "المحذوفة اتفضّت.")
     }
 
-    func mediaData(for id: UUID) -> Data? {
-        try? store?.readMedia(id: id)
+    // MARK: - System viewer copies
+
+    /// Decrypted copies for the system viewer. QuickLook can only open a file
+    /// on disk, so one is written out per page the moment it is asked for, and
+    /// never for the library at large. Every copy made here is tracked:
+    /// closing the viewer, closing the vault and leaving the app all take them
+    /// away again.
+    private var previewFiles: [UUID: URL] = [:]
+    private let previewLock = NSLock()
+
+    /// The file for one page if it is already on disk. A dictionary lookup and
+    /// a `stat`, so QuickLook can ask from the main thread without waiting.
+    func cachedPreviewURL(for id: UUID) -> URL? {
+        previewLock.lock()
+        let known = previewFiles[id]
+        previewLock.unlock()
+        guard let known, FileManager.default.fileExists(atPath: known.path) else { return nil }
+        return known
     }
 
-    /// A decrypted copy in the temporary directory, for the system share
-    /// sheet. The file is removed when the vault closes with the rest of the
-    /// playback copies. Nothing is written to the photo library.
-    func shareURL(for item: VaultItem) -> URL? {
+    /// Writes one page out in the clear and returns its file. This is the call
+    /// that decrypts a 4 GB video, so it belongs on a background queue: the
+    /// viewer calls it there and never on the main thread.
+    func previewURL(for item: VaultItem) -> URL? {
+        if let known = cachedPreviewURL(for: item.id) { return known }
         guard let store = store else { return nil }
-        // The extension only names the temp file the share sheet reads; the
-        // bytes come from exportMedia either way. Keep it to plain letters
-        // and digits so a filename can never turn into a path.
-        // The name the photo was imported with carries its real format: a
-        // HEIC shared as .jpg made the receiving app guess wrong.
-        let fromName = (item.originalFilename as NSString).pathExtension.lowercased()
-        let raw = fromName.isEmpty ? (item.kind == .video ? "mov" : "jpg") : fromName
-        let ext = raw.filter { $0.isLetter || $0.isNumber }
-        return try? store.temporaryExport(id: item.id, fileExtension: ext)
+        // The extension is what QuickLook and the video player pick their
+        // previewer from, so it is the item's own type. See PreviewExport.
+        let ext = PreviewExport.fileExtension(for: item)
+        guard let url = try? store.temporaryExport(id: item.id, fileExtension: ext) else { return nil }
+        previewLock.lock()
+        let stale = previewFiles.updateValue(url, forKey: item.id)
+        previewLock.unlock()
+        if let stale, stale != url { try? FileManager.default.removeItem(at: stale) }
+        return url
     }
 
-    /// One decrypted copy per video for as long as the vault is open. The page
-    /// used to delete the file whenever it went off screen, so a swipe back and
-    /// forth decrypted the same video again every time.
-    private var playbackFiles: [UUID: URL] = [:]
-    private let playbackLock = NSLock()
-
-    func playbackURL(for item: VaultItem) -> URL? {
-        playbackLock.lock()
-        let known = playbackFiles[item.id]
-        playbackLock.unlock()
-        if let known, FileManager.default.fileExists(atPath: known.path) { return known }
-        guard let fresh = try? store?.temporaryExport(id: item.id) else { return nil }
-        playbackLock.lock()
-        let stale = playbackFiles[item.id]
-        playbackFiles[item.id] = fresh
-        playbackLock.unlock()
-        if let stale, stale != fresh { try? FileManager.default.removeItem(at: stale) }
-        return fresh
+    /// Drops the copies that are no longer near the page on screen. The viewer
+    /// calls this as the user moves, so a long look through a library leaves
+    /// three files behind at most, not one per photo.
+    func releasePreviewFiles(keeping ids: Set<UUID>) {
+        previewLock.lock()
+        let dropping = previewFiles.filter { !ids.contains($0.key) }
+        for id in dropping.keys { previewFiles.removeValue(forKey: id) }
+        previewLock.unlock()
+        for (_, url) in dropping { try? FileManager.default.removeItem(at: url) }
     }
 
-    /// Called when the vault closes: the decrypted copies go with it.
-    func clearPlaybackFiles() {
-        playbackLock.lock()
-        let files = playbackFiles
-        playbackFiles.removeAll()
-        playbackLock.unlock()
+    /// Every decrypted copy goes: when the viewer closes, when the vault
+    /// closes, and when the app leaves the screen.
+    func clearPreviewFiles() {
+        previewLock.lock()
+        let files = previewFiles
+        previewFiles.removeAll()
+        previewLock.unlock()
         for (_, url) in files { try? FileManager.default.removeItem(at: url) }
     }
 
@@ -1014,21 +1026,6 @@ final class AppModel: ObservableObject {
         savedNotice = nil
         noticeMessage = nil
         reconcileNotice = nil
-    }
-
-    /// The viewer is a full screen cover, so the library's alert and notice bar
-    /// are both behind it. It asks for the outcome and shows it itself.
-    @discardableResult
-    func exportToLibraryReporting(_ id: UUID) async -> Bool {
-        guard let coordinator = coordinator else { return false }
-        do {
-            try await coordinator.exportToLibrary(id: id)
-            await MainActor.run { self.savedNotice = "اتحفظت في Photos." }
-            return true
-        } catch {
-            await MainActor.run { self.savedNotice = "مقدرتش أحفظها في Photos." }
-            return false
-        }
     }
 
     func exportToLibrary(_ id: UUID) {
@@ -1244,9 +1241,9 @@ final class AppModel: ObservableObject {
         await MainActor.run {
             self.backupProgress = false
             self.backupURL = built
-            if built == nil {
-                self.errorMessage = "مقدرناش نجهّز النسخة الاحتياطية."
-            }
+            // Said in the settings sheet, which is the screen he is on: the
+            // alert behind it was never visible.
+            self.settingsResult = built == nil ? T.backupFailed : T.backupReady
         }
     }
 

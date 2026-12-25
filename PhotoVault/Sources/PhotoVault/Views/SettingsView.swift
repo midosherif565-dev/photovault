@@ -59,6 +59,7 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.accent)
                 }
             }
+            .onAppear { model.settingsResult = nil }
             .sheet(isPresented: $showChangePasscode) {
                 ChangePasscodeView(model: model)
             }
@@ -449,10 +450,14 @@ struct StatRow: View {
             Text(title)
                 .font(Theme.Text.body)
                 .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             Text(value)
                 .font(Theme.Text.mono)
                 .foregroundStyle(Theme.inkSecondary)
+                .lineLimit(1)
+                .layoutPriority(1)
         }
         .padding(.horizontal, Theme.Space.m)
         .frame(minHeight: 54)

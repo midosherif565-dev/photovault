@@ -31,6 +31,17 @@ final class IndexJournalTests: XCTestCase {
                   mediaFilename: "\(index).bin")
     }
 
+    /// A closed index must not reopen its handle: that is how a stale offset
+    /// gets written over lines another index already owns.
+    func testAppendingAfterCloseIsRefused() throws {
+        let index = try VaultIndex(fileURL: indexURL)
+        try index.add(makeItem(1))
+        index.close()
+        XCTAssertThrowsError(try index.add(makeItem(2))) { error in
+            XCTAssertEqual(error as? VaultIndex.IndexError, .closed)
+        }
+    }
+
     func testAnAddCostsOneLineNotTheWholeFile() throws {
         let index = try VaultIndex(fileURL: indexURL)
         for position in 0..<200 {

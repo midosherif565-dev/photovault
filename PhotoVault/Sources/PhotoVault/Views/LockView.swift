@@ -72,9 +72,12 @@ struct LockView: View {
                         onDigit: append,
                         onDelete: deleteLast)
             // The pad keeps its size and the flexible spacers give way
-            // around it, so it cannot shrink under the message line.
+            // around it, so it cannot shrink under the message line. Inside
+            // the scroll view it needs a real height: a GeometryReader there
+            // collapses to ten points and maxHeight only clips.
             .layoutPriority(1)
-            .frame(maxHeight: 420)
+            .frame(height: typeSize.isAccessibilitySize ? 420 : nil)
+            .frame(maxHeight: typeSize.isAccessibilitySize ? nil : 420)
             messageLine
             biometricsButton
             forgotButton

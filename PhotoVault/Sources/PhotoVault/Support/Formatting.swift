@@ -46,24 +46,16 @@ enum Format {
         return dayTitle(date)
     }
 
-    static func time(_ date: Date) -> String {
-        let hour = calendar.component(.hour, from: date)
-        let minute = calendar.component(.minute, from: date)
-        let suffix = hour < 12 ? "ص" : "م"
-        let displayHour = hour % 12 == 0 ? 12 : hour % 12
-        return "\(displayHour):\(String(format: "%02d", minute)) \(suffix)"
-    }
-
     static func bytes(_ count: Int) -> String {
         // One formatter for the life of the process, guarded because a
         // formatter is not thread-safe and sizes are read off the main thread
         // while the index loads. Building one per cell was pure waste.
+        // Zero is zero, not "صفر ك.ب": an empty vault reading "zero kilobytes"
+        // looks like a bug.
+        guard count > 0 else { return "0" }
         byteFormatterLock.lock()
         let text = byteFormatter.string(fromByteCount: Int64(count))
         byteFormatterLock.unlock()
-        // ByteCountFormatter has no locale of its own, so it follows the device:
-        // on an Arabic phone the sizes came out in Arabic-Indic digits beside
-        // Latin ones everywhere else.
         return Format.latinDigits(text)
     }
 
@@ -71,8 +63,31 @@ enum Format {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
         formatter.allowedUnits = [.useMB, .useGB, .useKB]
+        // The unit came out in Arabic ("م.ب") beside Latin digits, because the
+        // formatter followed the device language. The app reads Latin numbers
+        // with English unit letters everywhere.
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         return formatter
     }()
+    /// The long Arabic date the grid's VoiceOver label reads. One formatter
+    /// behind a lock: a DateFormatter built per cell was being allocated on
+    /// every scroll pass, and at forty thousand cells that is a real cost on
+    /// the main thread.
+    private static let longDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ar_EG")
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        return formatter
+    }()
+    private static let longDateLock = NSLock()
+
+    static func longDate(_ date: Date) -> String {
+        longDateLock.lock()
+        defer { longDateLock.unlock() }
+        return longDateFormatter.string(from: date)
+    }
+
     private static let byteFormatterLock = NSLock()
 
     /// Arabic-Indic digits to Latin ones, so a number typed on the Arabic
@@ -92,12 +107,6 @@ enum Format {
             }
         }
         return out
-    }
-
-    /// "4032×3024"
-    static func dimensions(width: Int, height: Int) -> String? {
-        guard width > 0, height > 0 else { return nil }
-        return "\(width)×\(height)"
     }
 }
 

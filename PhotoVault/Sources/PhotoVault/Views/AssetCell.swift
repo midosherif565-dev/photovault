@@ -19,11 +19,7 @@ struct AssetCell: View {
     /// every cell in the grid, with no date and nothing about video, favourite
     /// or selection.
     private var accessibilityDescription: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ar_EG")
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        var parts = [formatter.string(from: item.capturedAt)]
+        var parts = [Format.longDate(item.capturedAt)]
         if item.kind == .video { parts.append(T.videoLabel) }
         if item.isFavorite { parts.append(T.inFavorites) }
         if item.deletedAt != nil { parts.append(T.inDeleted) }

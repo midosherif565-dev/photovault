@@ -125,6 +125,7 @@ struct ChangePasscodeView: View {
             Theme.Haptics.tap()
         case .fresh:
             if PasscodeRule.isBlockedPattern(entry) {
+                entry = ""
                 message = T.passcodeTooObvious
                 AccessibilityNotification.Announcement(T.passcodeTooObvious).post()
                 Theme.Haptics.failure()
@@ -162,6 +163,7 @@ struct ChangePasscodeView: View {
                 defer { busy = false }
                 do {
                     try await model.changePasscode(current: old, new: updated)
+                    model.settingsResult = T.passcodeChanged
                     Theme.Haptics.success()
                     dismiss()
                 } catch LockError.wrongCurrentPasscode {

@@ -29,9 +29,6 @@ enum T {
     static let deleteForever = "حذف نهائي"
     static let favorite = "تفضيل"
     static let unfavorite = "إزالة من المفضّلة"
-    static let saveToPhotos = "حفظ في الصور"
-    static let share = "مشاركة"
-    static let shareFailed = "مقدرتش أجهّز الملف للمشاركة."
     static let ok = "تمام"
     static let errorTitle = "حصلت مشكلة"
     static let unknownError = "حاجة مش متوقعة حصلت. جرّب تاني."
@@ -59,8 +56,7 @@ enum T {
 
     // Viewer
     static let couldNotOpen = "العنصر ده مش عارف يتفتح."
-    static let capturedOn = "اتصورت في"
-    static let vaultItem = "من الخزنة"
+    static let viewerPreparing = "بيفك الملف…"
 
     // Search
     static let searchPrompt = "شهر، يوم، أو اسم ملف"
@@ -149,6 +145,10 @@ enum T {
     static let pauseVideo = "وقّف الفيديو"
     static let playVideo = "شغّل الفيديو"
     static let replayVideo = "شغّل الفيديو من الأول"
+    static let passcodeChanged = "الباسكود اتغير."
+    static let backupFailed = "مقدرناش نجهّز النسخة الاحتياطية."
+    static let backupReady = "النسخة جاهزة، احفظها في Files."
+    static let resetFailed = "مقدرتش أمسح الخزنة. الملفات زي ما هي. جرّب تاني."
     static let preparingVideo = "بنجهّز الفيديو…"
     static let deleteThis = "احذف"
     static let deleteQuestion = "تحذف العنصر ده؟"
@@ -191,7 +191,6 @@ enum T {
     static let deleteSelected = "احذف المحدد"
     static func deleteCountTitle(_ count: Int) -> String { "تحذف \(count) عنصر؟" }
     static let forgotMessage = "مفيش طريقة نرجّع الباسكود أو نفتح الصور من غيره. لو نسيته، تبدأ من جديد: الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned ومش هتتمسح."
-    static let resetFailed = "مقدرتش أمسح الخزنة. الملفات زي ما هي. جرّب تاني."
     static let resetVaultTitle = "مسح الخزنة والبدء من جديد"
     static let eraseWord = "امسح"
     static func typeEraseWord(_ word: String) -> String { "اكتب: \(word)" }

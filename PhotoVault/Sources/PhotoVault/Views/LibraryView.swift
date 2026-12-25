@@ -37,6 +37,7 @@ struct LibraryView: View {
                     showPicker = true
                 }
                 .frame(maxWidth: .infinity)
+                .padding(.top, 120)
             } else {
                 LazyVStack(alignment: .leading, spacing: Theme.Space.m, pinnedViews: [.sectionHeaders]) {
                     ForEach(model.sections) { section in
@@ -52,6 +53,7 @@ struct LibraryView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .noticeInset(model)
         .onChange(of: model.scrollToTopToken) { _, _ in
             withAnimation(Theme.Motion.settle) {
                 proxy.scrollTo(Self.topID, anchor: .top)
@@ -108,12 +110,9 @@ struct LibraryView: View {
             Task { await model.handlePickedItems(chosen) }
         }
         .fullScreenCover(item: $viewing) { item in
-            // The viewer is left to right on purpose. The app is RTL everywhere
-            // else, and inside an RTL container SwiftUI mirrors offset(x:) and
-            // the drag translation, so a photo moved against the finger.
-            AssetViewerView(model: model, startItem: item, items: model.items)
-                .environment(\.layoutDirection, .leftToRight)
-                .navigationTransition(.zoom(sourceID: item.id, in: zoom))
+            // QuickLook brings the zoom, the player and the paging, so
+            // the cover hands it the strip and the page it opened on.
+            SystemViewer(model: model, startItem: item, items: model.items)
         }
     }
 

@@ -97,6 +97,7 @@ struct ResetVaultConfirm: ViewModifier {
                 word = ""
                 onConfirm()
             }
+            .disabled(word != T.eraseWord)
         } message: {
             Text(message)
         }
@@ -108,6 +109,37 @@ extension View {
                            message: String = T.abandonedNote,
                            onConfirm: @escaping () -> Void) -> some View {
         modifier(ResetVaultConfirm(isPresented: isPresented, message: message, onConfirm: onConfirm))
+    }
+}
+
+/// The one place a passing message is drawn: a top inset inside a tab's own
+/// scroll view, so it sits under the navigation bar and moves the content
+/// rather than covering a button.
+struct NoticeInset: ViewModifier {
+    @ObservedObject var model: AppModel
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            if let notice = model.currentNotice {
+                NoticeBar(text: notice) { model.dismissNotice() }
+                    .padding(.horizontal, Theme.Space.m)
+                    .padding(.bottom, Theme.Space.xs)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    // Only the two passing messages go away by themselves. What
+                    // the open moved aside stays until he closes it.
+                    .task(id: notice) {
+                        guard model.currentNoticeIsTransient else { return }
+                        try? await Task.sleep(for: .seconds(4))
+                        model.dismissNotice()
+                    }
+            }
+        }
+    }
+}
+
+extension View {
+    func noticeInset(_ model: AppModel) -> some View {
+        modifier(NoticeInset(model: model))
     }
 }
 
@@ -169,21 +201,6 @@ struct CircleIconButton: View {
         .buttonStyle(PressableStyle())
         .accessibilityLabel(accessibilityLabelText ?? symbol)
     }
-}
-
-// MARK: - Sharing
-
-/// The system share sheet, presented over the vault. Used for a decrypted
-/// copy of one item: the file lives in the temporary directory and is
-/// removed when the vault closes.
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// The one loud button per screen.

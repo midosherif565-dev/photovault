@@ -70,6 +70,7 @@ struct AlbumsView: View {
             .padding(.bottom, Theme.Space.bottomBarInset)
         }
         .scrollIndicators(.hidden)
+        .noticeInset(model)
         .navigationTitle(T.albums)
         .navigationBarTitleDisplayMode(.large)
         // Settings used to be reachable only from the library tab.

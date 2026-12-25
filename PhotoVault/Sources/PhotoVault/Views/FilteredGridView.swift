@@ -70,12 +70,9 @@ struct FilteredGridView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $viewing) { item in
-            // The viewer is left to right on purpose. The app is RTL everywhere
-            // else, and inside an RTL container SwiftUI mirrors offset(x:) and
-            // the drag translation, so a photo moved against the finger.
-            AssetViewerView(model: model, startItem: item, items: items)
-                .environment(\.layoutDirection, .leftToRight)
-                .navigationTransition(.zoom(sourceID: item.id, in: zoom))
+            // QuickLook brings the zoom, the player and the paging, so
+            // the cover hands it the strip and the page it opened on.
+            SystemViewer(model: model, startItem: item, items: items)
         }
     }
 }

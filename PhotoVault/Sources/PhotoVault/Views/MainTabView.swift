@@ -103,26 +103,9 @@ struct MainTabView: View {
         } message: {
             Text(model.errorMessage ?? T.unknownError)
         }
-        // An overlay that sits below the navigation bar: as a safe area inset
-        // every passing message shoved the whole screen down and back, and laid
-        // over the bar it covered the buttons.
-        .overlay(alignment: .top) {
-            if let notice = model.currentNotice {
-                NoticeBar(text: notice) { model.dismissNotice() }
-                    .padding(.horizontal, Theme.Space.m)
-                    // The overlay is already inside the safe area; a fixed 52
-                    // was the notch on one phone and a gap on another.
-                    .padding(.top, Theme.Space.xs)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    // Only the two passing messages go away by themselves. What
-                    // the open moved aside stays until he closes it.
-                    .task(id: notice) {
-                        guard model.currentNoticeIsTransient else { return }
-                        try? await Task.sleep(for: .seconds(4))
-                        model.dismissNotice()
-                    }
-            }
-        }
+        // The notice is drawn by each tab as a top inset inside its own
+        // scroll view (see noticeInset). An overlay here sat on top of the
+        // navigation bar and covered the plus and the gear.
         .animation(Theme.Motion.settle, value: model.currentNotice)
     }
 }

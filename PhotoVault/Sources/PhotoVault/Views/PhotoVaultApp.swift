@@ -75,7 +75,7 @@ struct RootView: View {
                     try await model.abandonVault()
                 } catch {
                     // The button used to do nothing at all when this failed.
-                    model.reportStartupFailure("مقدرتش أمسح الخزنة. الملفات زي ما هي. جرّب تاني.")
+                    model.reportStartupFailure(T.resetFailed)
                 }
             }
         }
