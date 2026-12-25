@@ -58,7 +58,30 @@ enum Format {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
         formatter.allowedUnits = [.useMB, .useGB, .useKB]
-        return formatter.string(fromByteCount: Int64(count))
+        // ByteCountFormatter has no locale of its own, so it follows the device:
+        // on an Arabic phone the sizes came out in Arabic-Indic digits beside
+        // Latin ones everywhere else.
+        let text = formatter.string(fromByteCount: Int64(count))
+        return Format.latinDigits(text)
+    }
+
+    /// Arabic-Indic digits to Latin ones, so a number typed on the Arabic
+    /// keyboard and a number the app prints can be compared.
+    static func latinDigits(_ text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.count)
+        for scalar in text.unicodeScalars {
+            let value = scalar.value
+            if (0x0660...0x0669).contains(value) || (0x06F0...0x06F9).contains(value) {
+                let base: UInt32 = value >= 0x06F0 ? 0x06F0 : 0x0660
+                if let digit = UnicodeScalar(value - base + 0x30) {
+                    out.unicodeScalars.append(digit)
+                }
+            } else {
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
     }
 
     /// "4032×3024"

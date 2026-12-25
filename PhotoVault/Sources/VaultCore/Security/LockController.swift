@@ -146,6 +146,29 @@ public final class LockController {
         return recordError != nil
     }
 
+    /// A Keychain read that failed at launch is not proof the record is gone.
+    /// The first failure used to be held for the life of the process, so the
+    /// right passcode answered `.unavailable` and the vault could not be opened
+    /// again without reinstalling the app.
+    public func reloadRecord() {
+        mutex.lock()
+        defer { mutex.unlock() }
+        reloadRecordLocked()
+    }
+
+    private func reloadRecordLocked() {
+        do {
+            let loaded = try store.loadRecord()
+            record = loaded
+            recordError = nil
+            if state != .unlocked {
+                state = loaded == nil ? .needsPasscode : .locked
+            }
+        } catch {
+            recordError = error
+        }
+    }
+
     /// The wall-clock moment the keypad opens again, for the screen to count
     /// down. The wait itself is measured monotonically.
     public var lockoutUntil: Date? {
@@ -179,6 +202,14 @@ public final class LockController {
     /// typos on the change screen locked the keypad for a minute, then five
     /// more for five minutes, while the screen only said "wrong passcode".
     public func changePasscode(current: String, new: String) throws {
+        try verifyCurrentPasscode(current)
+        try setPasscode(new)
+    }
+
+    /// Checks the current passcode without spending an attempt and without
+    /// touching the record, so a change can be ordered: verify, rewrap the key,
+    /// and only then commit the new record.
+    public func verifyCurrentPasscode(_ passcode: String) throws {
         mutex.lock()
         refreshLockoutLocked()
         let remaining = lockoutRemaining
@@ -190,10 +221,28 @@ public final class LockController {
             throw LockError.lockedOut(until: now().addingTimeInterval(remaining))
         }
         guard error == nil, let record = record else { throw LockError.wrongCurrentPasscode }
-        guard PasscodeHasher.verify(passcode: current, record: record) else {
+        guard PasscodeHasher.verify(passcode: passcode, record: record) else {
             throw LockError.wrongCurrentPasscode
         }
-        try setPasscode(new)
+    }
+
+    /// Drops the passcode record and goes back to "choose a passcode". Only for
+    /// a reset that has already moved the vault folder aside: the files it
+    /// pointed at are gone from this app's view, and the record left behind is
+    /// the same lock asking for the same forgotten code for ever.
+    public func forgetPasscode() throws {
+        mutex.lock()
+        defer { mutex.unlock() }
+        do {
+            try store.saveRecord(nil)
+        } catch {
+            throw LockError.cannotStorePasscode
+        }
+        record = nil
+        recordError = nil
+        biometricsEnabled = false
+        clearAttemptsLocked()
+        state = .needsPasscode
     }
 
     public func removePasscode(current: String) throws {
@@ -219,6 +268,8 @@ public final class LockController {
         mutex.lock()
         defer { mutex.unlock() }
 
+        // One retry: the read may simply have been too early last time.
+        if recordError != nil { reloadRecordLocked() }
         guard recordError == nil else { return .unavailable }
         guard let record = record else { return .notConfigured }
 

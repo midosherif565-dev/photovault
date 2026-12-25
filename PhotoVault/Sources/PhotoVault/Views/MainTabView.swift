@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import VaultCore
 
 enum AppTab: String, CaseIterable, Identifiable {
@@ -68,7 +69,19 @@ struct MainTabView: View {
                 TabBar(selection: $tab)
             }
             .padding(.bottom, 4)
+            // The bar floats over the grid, so it has to stay at the bottom of
+            // the screen when the keyboard comes up. Without this it rides up
+            // on top of the keyboard, lands in the middle of the search
+            // results, and covers them.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
             .animation(Theme.Motion.settle, value: model.importProgress)
+        }
+        // A tab change has to end any search. The search field is in a stack
+        // that stays mounted, so leaving the tab left the keyboard up over the
+        // library and the tab bar pushed along with it.
+        .onChange(of: tab) { _, _ in
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                            to: nil, from: nil, for: nil)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model)
@@ -80,6 +93,19 @@ struct MainTabView: View {
         } message: {
             Text(model.errorMessage ?? T.unknownError)
         }
+        .overlay(alignment: .top) {
+            if let notice = model.currentNotice {
+                NoticeBar(text: notice) { model.dismissNotice() }
+                    .padding(.horizontal, Theme.Space.m)
+                    .padding(.top, Theme.Space.xs)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: notice) {
+                        try? await Task.sleep(for: .seconds(4))
+                        model.dismissNotice()
+                    }
+            }
+        }
+        .animation(Theme.Motion.settle, value: model.currentNotice)
     }
 }
 

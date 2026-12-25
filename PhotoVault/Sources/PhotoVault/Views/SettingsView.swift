@@ -56,6 +56,13 @@ struct SettingsView: View {
             .sheet(isPresented: $showChangePasscode) {
                 ChangePasscodeView(model: model)
             }
+            .alert(T.errorTitle,
+                   isPresented: Binding(get: { settingsError != nil },
+                                        set: { if !$0 { settingsError = nil } })) {
+                Button(T.ok) { settingsError = nil }
+            } message: {
+                Text(settingsError ?? T.unknownError)
+            }
         }
     }
 
@@ -130,6 +137,10 @@ struct SettingsView: View {
         )
     }
 
+    /// The library's alert sits on MainTabView, which this sheet covers, so a
+    /// refused permission or a failed save was invisible until the sheet closed.
+    @State private var settingsError: String?
+
     private var importCard: some View {
         VStack(spacing: 0) {
             SectionLabel(text: T.importSection)
@@ -140,7 +151,13 @@ struct SettingsView: View {
             ToggleRow(symbol: "square.and.arrow.down",
                       title: T.deleteOriginals,
                       isOn: Binding(get: { model.deleteOriginalsAfterImport },
-                                    set: { value in Task { await model.setDeleteOriginals(value) } }))
+                                    set: { value in
+                                        Task {
+                                            if let reason = await model.setDeleteOriginals(value) {
+                                                settingsError = reason
+                                            }
+                                        }
+                                    }))
                 .accessibilityLabel(T.deleteOriginals)
                 .accessibilityHint("لما تشغّله، الصورة الأصلية بتتمسح من Photos بعد ما تتحفظ مشفرة.")
 
@@ -174,7 +191,7 @@ struct SettingsView: View {
                     value: "\(model.items.count)")
             Hairline(inset: 54)
             StatRow(symbol: "internaldrive",
-                    title: T.usedLabel,
+                    title: "\(T.usedLabel) (مع المحذوف)",
                     value: Format.bytes(model.storageBytes))
 
             Text("الصور هنا جوه التطبيق بس، ومفيش نسخة تانية منها. لو التطبيق اتشال، الصور تروح معاه.")
@@ -188,11 +205,15 @@ struct SettingsView: View {
             Button {
                 Task { await model.exportAllToLibrary() }
             } label: {
-                HStack {
-                    Text("صدّر الكل لـ Photos (\(model.items.count))")
+                HStack(spacing: Theme.Space.s) {
+                    Text(model.exportProgress.map { "بيتصدّر \($0.done) من \($0.total)" }
+                         ?? "صدّر الكل لـ Photos (\(model.items.count))")
                         .font(Theme.Text.label)
                         .foregroundStyle(Theme.accent)
                     Spacer()
+                    if model.exportProgress != nil {
+                        ProgressView().controlSize(.small)
+                    }
                 }
                 .frame(minHeight: 44)
                 .padding(.horizontal, Theme.Space.m)
@@ -206,16 +227,20 @@ struct SettingsView: View {
             Button {
                 Task { await model.makeBackupFolder() }
             } label: {
-                HStack {
-                    Text("اعمل نسخة احتياطية مشفرة")
+                HStack(spacing: Theme.Space.s) {
+                    Text(model.backupProgress ? "بنجهّز النسخة…" : "اعمل نسخة احتياطية مشفرة")
                         .font(Theme.Text.label)
                         .foregroundStyle(Theme.accent)
                     Spacer()
+                    if model.backupProgress {
+                        ProgressView().controlSize(.small)
+                    }
                 }
                 .frame(minHeight: 44)
                 .padding(.horizontal, Theme.Space.m)
             }
             .buttonStyle(.plain)
+            .disabled(model.backupProgress)
             .accessibilityLabel("اعمل نسخة احتياطية مشفرة")
 
             if let backup = model.backupURL {
@@ -228,7 +253,7 @@ struct SettingsView: View {
                 }
             }
 
-            Text("النسخة دي مشفرة، ومش بتتفتح غير بالباسكود. دي الطريقة الوحيدة ترجّع صورك على تليفون تاني.")
+            Text("النسخة دي مشفرة، ومش بتتفتح غير بالباسكود. سيبها في مكان آمن.")
                 .font(Theme.Text.caption)
                 .foregroundStyle(Theme.inkTertiary)
                 .lineSpacing(2)

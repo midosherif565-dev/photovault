@@ -18,9 +18,15 @@ struct PasscodePad: View {
     ]
 
     var body: some View {
-        VStack(spacing: Theme.Space.xxl) {
-            dots
-            keypad
+        // The pad used to be a fixed 394 pt column under a fixed seal and
+        // heading: 766 pt of content on a phone that gives 759. It now takes the
+        // room that is left and the keys shrink before anything is clipped.
+        GeometryReader { geometry in
+            VStack(spacing: min(Theme.Space.xxl, max(Theme.Space.m, geometry.size.height * 0.06))) {
+                dots
+                keypad(height: geometry.size.height)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -45,11 +51,15 @@ struct PasscodePad: View {
     }
 
     private var keypad: some View {
+        keypad(height: 0)
+    }
+
+    private func keypad(height: CGFloat) -> some View {
         VStack(spacing: 18) {
             ForEach(0..<Self.keys.count, id: \.self) { row in
                 HStack(spacing: 24) {
                     ForEach(0..<Self.keys[row].count, id: \.self) { column in
-                        keyView(Self.keys[row][column])
+                        keyView(Self.keys[row][column], diameter: diameter(for: height))
                     }
                 }
             }
@@ -58,10 +68,18 @@ struct PasscodePad: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
+    /// Four rows, the dot row, and the gaps between them. 72 pt is the ceiling,
+    /// 48 the floor below which the keys stop being a comfortable target.
+    private func diameter(for height: CGFloat) -> CGFloat {
+        guard height > 0 else { return 72 }
+        let available = height - 20 - 3 * 18 - Theme.Space.m
+        return min(72, max(44, available / 4))
+    }
+
     @ViewBuilder
-    private func keyView(_ key: String) -> some View {
+    private func keyView(_ key: String, diameter: CGFloat = 72) -> some View {
         if key.isEmpty {
-            Color.clear.frame(width: 72, height: 72)
+            Color.clear.frame(width: diameter, height: diameter)
         } else if key == "delete" {
             Button {
                 Theme.Haptics.tap()
@@ -70,7 +88,7 @@ struct PasscodePad: View {
                 Image(systemName: "delete.left")
                     .font(.system(size: 20, weight: .regular))
                     .foregroundStyle(isEnabled ? Theme.inkSecondary : Theme.inkTertiary.opacity(0.5))
-                    .frame(width: 72, height: 72)
+                    .frame(width: diameter, height: diameter)
                     .contentShape(Circle())
             }
             .buttonStyle(PressableStyle(scale: 0.9))
@@ -84,7 +102,7 @@ struct PasscodePad: View {
                 Text(key)
                     .font(Theme.Text.keypad)
                     .foregroundStyle(isEnabled ? Theme.ink : Theme.inkTertiary.opacity(0.5))
-                    .frame(width: 72, height: 72)
+                    .frame(width: diameter, height: diameter)
                     .background(
                         Circle()
                             .fill(Theme.surface)

@@ -14,13 +14,32 @@ struct AssetViewerView: View {
 
     @State private var currentID: UUID
     @State private var chromeVisible = true
-    @State private var pageOffset: CGFloat = 0
-    @State private var dragDown: CGFloat = 0
-    @State private var scale: CGFloat = 1
-    @State private var committedScale: CGFloat = 1
-    @State private var pan: CGSize = .zero
-    @State private var committedPan: CGSize = .zero
     @State private var confirmDelete = false
+    /// What the save button is doing. The viewer is a full screen cover, so the
+    /// library's notice bar and alert are both behind it: without this the
+    /// button was silent on success and on failure.
+    @State private var exportState: ExportState = .idle
+
+    private enum ExportState: Equatable { case idle, working, saved, failed }
+
+    // Zoom and pan belong to the viewer, not to the page: only one page is on
+    // screen at a time and the gestures that drive them sit on the container
+    // around it, so the transform has to live at that same level.
+    @State private var zoom = ZoomState()
+    @State private var pageOffset: CGFloat = 0
+    @State private var dismissOffset: CGFloat = 0
+    @State private var dragAxis: DragAxis?
+    @State private var dragActive = false
+    @State private var panAtDragStart: CGSize = .zero
+    @State private var pinchBaseline: PinchBaseline?
+    /// Set once a pinch moves, so the drag that runs alongside it cannot also
+    /// page or dismiss on the same finger travel.
+    @State private var pinchMoved = false
+    @GestureState private var pinching = false
+    /// Width over height of the picture as it is drawn, orientation already
+    /// applied. The stored pixel size is the unrotated one, so it cannot be
+    /// used to work out how far the picture may pan.
+    @State private var pageAspect: CGFloat?
 
     init(model: AppModel, startItem: VaultItem, items: [VaultItem]) {
         self._model = ObservedObject(wrappedValue: model)
@@ -46,33 +65,53 @@ struct AssetViewerView: View {
         (pages.firstIndex(where: { $0.id == currentID }) ?? 0) + 1
     }
 
-    private var zoomed: Bool { scale > 1.01 }
-
     var body: some View {
         GeometryReader { geometry in
+            let size = geometry.size
             ZStack {
                 Theme.viewer
                     .opacity(backdropOpacity)
                     .ignoresSafeArea()
 
                 page(for: current)
-                    .scaleEffect(scale)
-                    .offset(x: pageOffset + pan.width, y: dragDown + pan.height)
-                    .animation(Theme.Motion.soft, value: zoomed)
-                    .contentShape(Rectangle())
-                    .gesture(gestures(in: geometry.size))
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(zoom.scale)
+                    .offset(x: pageOffset + zoom.offset.width,
+                            y: dismissOffset + zoom.offset.height)
 
                 chrome
                     .opacity(chromeVisible ? 1 : 0)
                     .allowsHitTesting(chromeVisible)
             }
+            .frame(width: size.width, height: size.height)
+            .contentShape(Rectangle())
+            // The gestures sit on this fixed container, never on the page they
+            // move. Attached to the page, DragGesture measures its translation
+            // inside the view it is scaling and offsetting, so the movement it
+            // causes feeds back into the next measurement.
+            .gesture(gestures(in: size))
+            .onChange(of: pinching) { _, active in
+                if !active { pinchBaseline = nil }
+            }
+            .onChange(of: currentID) { _, _ in
+                zoom = ZoomState()
+                dragAxis = nil
+                dragActive = false
+                pinchBaseline = nil
+                pinchMoved = false
+                pageAspect = nil
+            }
         }
         .statusBarHidden(!chromeVisible)
         .persistentSystemOverlays(.hidden)
+        // The zoom navigation transition brings its own pinch-to-dismiss, which
+        // competes with pinch-to-zoom for the same gesture. The viewer dismisses
+        // itself with its own swipe, so turn the system one off.
+        .interactiveDismissDisabled()
     }
 
     private var backdropOpacity: Double {
-        let fade = max(0, min(1, 1 - Double(abs(dragDown)) / 400))
+        let fade = max(0, min(1, 1 - Double(abs(dismissOffset)) / 400))
         return chromeVisible ? 1 : 0.96 * fade + 0.04
     }
 
@@ -84,8 +123,10 @@ struct AssetViewerView: View {
             VideoPage(model: model, item: item)
                 .id(item.id)
         } else {
-            PhotoPage(model: model, item: item)
-                .id(item.id)
+            PhotoPage(model: model, item: item) { drawn in
+                pageAspect = drawn.height > 0 ? drawn.width / drawn.height : nil
+            }
+            .id(item.id)
         }
     }
 
@@ -109,11 +150,24 @@ struct AssetViewerView: View {
                 }
                 .accessibilityLabel(current.isFavorite ? "شيل من المفضلة" : "ضيف للمفضلة")
                 Button {
-                    model.exportToLibrary(current.id)
+                    guard exportState != .working else { return }
+                    let id = current.id
+                    exportState = .working
+                    Task {
+                        let ok = await model.exportToLibraryReporting(id)
+                        exportState = ok ? .saved : .failed
+                        if ok { Theme.Haptics.success() } else { Theme.Haptics.failure() }
+                        try? await Task.sleep(for: .seconds(2))
+                        if exportState != .working { exportState = .idle }
+                    }
                 } label: {
-                    chromeButton(symbol: "arrow.down.to.line")
+                    chromeButton(symbol: exportState == .saved ? "checkmark"
+                                 : exportState == .failed ? "exclamationmark.triangle"
+                                 : "arrow.down.to.line",
+                                 tint: exportState == .failed ? Theme.danger : Theme.onViewer)
                 }
-                .accessibilityLabel("احفظ في Photos")
+                .disabled(exportState == .working)
+                .accessibilityLabel(exportState == .saved ? "اتحفظت في Photos" : "احفظ في Photos")
                 Button {
                     confirmDelete = true
                 } label: {
@@ -187,59 +241,17 @@ struct AssetViewerView: View {
     // MARK: - Gestures
 
     private func gestures(in size: CGSize) -> some Gesture {
-        let drag = DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                if zoomed {
-                    pan = CGSize(width: committedPan.width + value.translation.width,
-                                 height: committedPan.height + value.translation.height)
-                    return
-                }
-                let horizontal = abs(value.translation.width) > abs(value.translation.height)
-                if horizontal {
-                    pageOffset = value.translation.width * 0.75
-                } else if value.translation.height > 0 {
-                    dragDown = value.translation.height
-                }
-            }
-            .onEnded { value in
-                if zoomed {
-                    committedPan = pan
-                    return
-                }
-                let horizontal = abs(value.translation.width) > abs(value.translation.height)
-                if horizontal {
-                    let threshold = size.width * 0.22
-                    if value.translation.width < -threshold {
-                        step(forward: true)
-                    } else if value.translation.width > threshold {
-                        step(forward: false)
-                    } else {
-                        withAnimation(Theme.Motion.settle) { pageOffset = 0 }
-                    }
-                } else if value.translation.height > 140 {
-                    dismiss()
-                } else {
-                    withAnimation(Theme.Motion.settle) { dragDown = 0 }
-                }
-            }
-
         let pinch = MagnifyGesture()
-            .onChanged { value in
-                scale = min(4, max(1, committedScale * value.magnification))
-            }
-            .onEnded { _ in
-                if scale < 1.05 {
-                    withAnimation(Theme.Motion.settle) {
-                        scale = 1
-                        pan = .zero
-                        committedPan = .zero
-                    }
-                }
-                committedScale = scale
-            }
+            .updating($pinching) { _, state, _ in state = true }
+            .onChanged { value in applyPinch(value, in: size) }
+            .onEnded { _ in settleZoom(in: size) }
 
-        let taps = TapGesture(count: 2)
-            .onEnded { toggleZoom() }
+        let drag = DragGesture(minimumDistance: 10)
+            .onChanged { value in applyDrag(value, in: size) }
+            .onEnded { value in finishDrag(value, in: size) }
+
+        let taps = SpatialTapGesture(count: 2)
+            .onEnded { value in toggleZoom(at: value.location, in: size) }
             .exclusively(before: TapGesture(count: 1).onEnded {
                 withAnimation(Theme.Motion.soft) { chromeVisible.toggle() }
             })
@@ -247,18 +259,153 @@ struct AssetViewerView: View {
         return drag.simultaneously(with: pinch).simultaneously(with: taps)
     }
 
-    private func toggleZoom() {
-        withAnimation(Theme.Motion.settle) {
-            if zoomed {
-                scale = 1
-                committedScale = 1
-                pan = .zero
-                committedPan = .zero
-            } else {
-                scale = 2.4
-                committedScale = 2.4
+    /// Pinch keeps the point between the fingers where it is and grows the photo
+    /// around it, the way Photos does, instead of always growing from the centre.
+    private func applyPinch(_ value: MagnifyGesture.Value, in size: CGSize) {
+        guard current.kind == .photo else { return }
+        pinchMoved = true
+
+        if pinchBaseline == nil {
+            pinchBaseline = PinchBaseline(scale: zoom.scale,
+                                          offset: zoom.offset,
+                                          anchor: value.startAnchor)
+        }
+        guard let base = pinchBaseline else { return }
+
+        let target = min(ZoomState.maximum, max(1, base.scale * value.magnification))
+        // The anchor as a distance from the centre of the screen.
+        let anchor = CGPoint(x: (base.anchor.x - 0.5) * size.width,
+                             y: (base.anchor.y - 0.5) * size.height)
+        // Whatever sits under the anchor must not crawl away as the scale
+        // changes: offset = anchor - (anchor - offset) * newScale / oldScale.
+        let ratio = target / base.scale
+        let moved = CGSize(width: anchor.x - (anchor.x - base.offset.width) * ratio,
+                           height: anchor.y - (anchor.y - base.offset.height) * ratio)
+
+        zoom = ZoomState(scale: target, offset: clamped(moved, scale: target, in: size))
+    }
+
+    private func applyDrag(_ value: DragGesture.Value, in size: CGSize) {
+        // Two fingers are a pinch; the drag they also produce is not a pan.
+        guard !pinching else { return }
+
+        if !dragActive {
+            dragActive = true
+            panAtDragStart = zoom.offset
+            pinchMoved = false
+            if !zoom.isZoomed {
+                // Lock the axis once, when the drag starts. Comparing width and
+                // height on every update lets a diagonal drag flip between
+                // paging and dismissing and leaves both offsets set.
+                dragAxis = abs(value.translation.width) > abs(value.translation.height)
+                    ? .horizontal : .vertical
             }
         }
+
+        if zoom.isZoomed {
+            // Zoomed in, the photo pans in both directions, inside its edges.
+            let moved = CGSize(width: panAtDragStart.width + value.translation.width,
+                               height: panAtDragStart.height + value.translation.height)
+            zoom.offset = clamped(moved, scale: zoom.scale, in: size)
+            return
+        }
+
+        switch dragAxis {
+        case .horizontal:
+            pageOffset = value.translation.width * 0.9
+        case .vertical:
+            dismissOffset = max(0, value.translation.height)
+        case .none:
+            break
+        }
+    }
+
+    private func finishDrag(_ value: DragGesture.Value, in size: CGSize) {
+        let axis = dragAxis
+        dragAxis = nil
+        dragActive = false
+
+        guard !pinching, !pinchMoved else { return }
+
+        if zoom.isZoomed {
+            settleZoom(in: size)
+            return
+        }
+
+        switch axis {
+        case .horizontal:
+            let predicted = value.predictedEndTranslation.width
+            let threshold = size.width * 0.22
+            if predicted < -threshold {
+                step(forward: true)
+            } else if predicted > threshold {
+                step(forward: false)
+            } else {
+                withAnimation(Theme.Motion.settle) { pageOffset = 0 }
+            }
+        case .vertical:
+            let pull = max(value.translation.height, value.predictedEndTranslation.height)
+            if pull > 160 {
+                dismiss()
+            } else {
+                withAnimation(Theme.Motion.settle) { dismissOffset = 0 }
+            }
+        case .none:
+            withAnimation(Theme.Motion.settle) {
+                pageOffset = 0
+                dismissOffset = 0
+            }
+        }
+    }
+
+    /// Back inside the photo's edges, and out of zoom altogether when the pinch
+    /// ended near 1x.
+    private func settleZoom(in size: CGSize) {
+        if zoom.scale < 1.02 {
+            withAnimation(Theme.Motion.settle) { zoom = ZoomState() }
+        } else {
+            let settled = ZoomState(scale: min(ZoomState.maximum, zoom.scale),
+                                    offset: clamped(zoom.offset, scale: zoom.scale, in: size))
+            withAnimation(Theme.Motion.settle) { zoom = settled }
+        }
+    }
+
+    private func toggleZoom(at point: CGPoint, in size: CGSize) {
+        withAnimation(Theme.Motion.settle) {
+            if zoom.isZoomed {
+                zoom = ZoomState()
+                return
+            }
+            let target = ZoomState.doubleTapScale
+            // Centre the tapped point: its position is offset + scale * point,
+            // and it must land on the middle of the screen.
+            let fromCentre = CGPoint(x: point.x - size.width / 2,
+                                     y: point.y - size.height / 2)
+            let moved = CGSize(width: -fromCentre.x * target,
+                               height: -fromCentre.y * target)
+            zoom = ZoomState(scale: target, offset: clamped(moved, scale: target, in: size))
+        }
+    }
+
+    /// How far the photo may travel before one of its edges would leave the
+    /// screen. Zero on an axis it does not fill, so it stays centred there.
+    private func clamped(_ offset: CGSize, scale: CGFloat, in size: CGSize) -> CGSize {
+        let fitted = fittedSize(in: size)
+        let limitX = max(0, (fitted.width * scale - size.width) / 2)
+        let limitY = max(0, (fitted.height * scale - size.height) / 2)
+        return CGSize(width: min(limitX, max(-limitX, offset.width)),
+                      height: min(limitY, max(-limitY, offset.height)))
+    }
+
+    /// The size the picture actually draws at: the container, scaled to fit.
+    private func fittedSize(in size: CGSize) -> CGSize {
+        guard let aspect = pageAspect, aspect > 0, size.height > 0 else { return size }
+        if size.width / size.height > aspect {
+            // Taller than the screen: full height, black bars at the sides.
+            return CGSize(width: size.height * aspect, height: size.height)
+        }
+        // Wider than the screen: full width, black bars top and bottom.
+        return CGSize(width: size.width, height: size.width / aspect)
     }
 
     private func step(forward: Bool) {
@@ -268,12 +415,8 @@ struct AssetViewerView: View {
             withAnimation(Theme.Motion.settle) { pageOffset = 0 }
             return
         }
-        withAnimation(.easeOut(duration: 0.18)) { pageOffset = 0 }
+        withAnimation(Theme.Motion.settle) { pageOffset = 0 }
         currentID = pages[next].id
-        scale = 1
-        committedScale = 1
-        pan = .zero
-        committedPan = .zero
         Theme.Haptics.tap()
     }
 
@@ -292,11 +435,40 @@ struct AssetViewerView: View {
     }
 }
 
+// MARK: - Zoom
+
+/// Zoom and pan for the page on screen, always inside the photo's own edges.
+private struct ZoomState: Equatable {
+    static let maximum: CGFloat = 4
+    static let doubleTapScale: CGFloat = 2.5
+
+    var scale: CGFloat = 1
+    var offset: CGSize = .zero
+
+    var isZoomed: Bool { scale > 1.01 }
+}
+
+/// Where a pinch began, so every update is measured from it rather than from the
+/// previous update. Without this the scale creeps when a gesture is cancelled.
+private struct PinchBaseline {
+    let scale: CGFloat
+    let offset: CGSize
+    let anchor: UnitPoint
+}
+
+private enum DragAxis {
+    case horizontal
+    case vertical
+}
+
 // MARK: - Pages
 
 struct PhotoPage: View {
     @ObservedObject var model: AppModel
     let item: VaultItem
+    /// The size the decoded picture draws at, orientation included. The viewer
+    /// needs it to know how far the picture may pan when zoomed.
+    let onLoaded: (CGSize) -> Void
 
     @State private var image: UIImage?
     @State private var failed = false
@@ -333,6 +505,7 @@ struct PhotoPage: View {
             }.value
             if let decoded {
                 withAnimation(Theme.Motion.soft) { image = decoded }
+                onLoaded(decoded.size)
             } else {
                 failed = true
             }
@@ -345,14 +518,31 @@ struct VideoPage: View {
     let item: VaultItem
 
     @State private var url: URL?
+    /// A video is decrypted to a file before it plays, and that can fail. The
+    /// spinner used to turn for ever with nothing to say.
+    @State private var failed = false
 
     var body: some View {
         Group {
             if let url {
                 VideoPlayerView(url: url)
                     .ignoresSafeArea()
+            } else if failed {
+                VStack(spacing: Theme.Space.s) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 28, weight: .regular))
+                    Text(T.couldNotOpen)
+                        .font(Theme.Text.footnote)
+                }
+                .foregroundStyle(Theme.onViewerSecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ProgressView().tint(Theme.onViewerSecondary)
+                VStack(spacing: Theme.Space.s) {
+                    ProgressView().tint(Theme.onViewerSecondary)
+                    Text("بنجهّز الفيديو…")
+                        .font(Theme.Text.caption)
+                        .foregroundStyle(Theme.onViewerSecondary)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -364,6 +554,7 @@ struct VideoPage: View {
                 model.playbackURL(for: item)
             }.value
             url = exported
+            failed = exported == nil
         }
         .onDisappear {
             if let url {

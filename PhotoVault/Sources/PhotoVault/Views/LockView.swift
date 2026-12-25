@@ -9,6 +9,8 @@ struct LockView: View {
     @State private var message: String?
     @State private var attempts: CGFloat = 0
     @State private var lockoutUntil: Date?
+    /// An open is running: the pad is disabled and the line says so.
+    @State private var checking = false
     @State private var now = Date()
     @State private var breathing = false
     @State private var showForgot = false
@@ -31,7 +33,7 @@ struct LockView: View {
                 Spacer(minLength: Theme.Space.xl)
                 PasscodePad(count: entry.count,
                             length: PasscodeRule.requiredDigits,
-                            isEnabled: !lockedOut,
+                            isEnabled: !lockedOut && !model.isOpening && !checking,
                             onDigit: append,
                             onDelete: deleteLast)
                 messageLine
@@ -44,6 +46,10 @@ struct LockView: View {
         }
         .onAppear {
             withAnimation(Theme.Motion.breathe) { breathing = true }
+            // A wait that was still running when the app was killed has to be
+            // back on screen, or the pad spends eight digits before the
+            // countdown appears.
+            lockoutUntil = model.lockoutUntil
             if model.biometricsEnabled {
                 Task { await model.unlockWithBiometrics() }
             }
@@ -97,7 +103,14 @@ struct LockView: View {
 
     private var messageLine: some View {
         Group {
-            if lockedOut, let until = lockoutUntil {
+            if checking {
+                HStack(spacing: Theme.Space.s) {
+                    ProgressView().controlSize(.small)
+                    Text("بنتحقق…")
+                        .font(Theme.Text.footnote)
+                        .foregroundStyle(Theme.inkSecondary)
+                }
+            } else if lockedOut, let until = lockoutUntil {
                 Text(T.waitSeconds(max(1, Int(until.timeIntervalSince(now).rounded(.up)))))
                     .font(Theme.Text.footnote)
                     .foregroundStyle(Theme.danger)
@@ -180,8 +193,13 @@ struct LockView: View {
     private func submit() {
         let entered = entry
         entry = ""
+        // Two PBKDF2 runs stand between the eighth digit and the grid. Without
+        // a busy state the screen simply froze and he could not tell whether the
+        // digits had landed.
+        checking = true
         Task { @MainActor in
             let result = await model.unlock(passcode: entered)
+            checking = false
             switch result {
             case .success:
                 message = nil

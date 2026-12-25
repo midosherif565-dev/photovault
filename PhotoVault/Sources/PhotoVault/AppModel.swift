@@ -56,6 +56,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var favoriteItems: [VaultItem] = []
     @Published private(set) var sections: [MonthSection] = []
     @Published private(set) var importProgress: ImportProgress?
+    /// How far "export everything" has got, so the row can say so instead of
+    /// going dead the moment it is tapped.
+    @Published private(set) var exportProgress: ImportProgress?
+    /// Set while the backup folder is being copied.
+    @Published private(set) var backupProgress = false
     @Published private(set) var startupFailure: String?
     @Published private(set) var isReady = false
     @Published private(set) var isBusy = false
@@ -86,6 +91,29 @@ final class AppModel: ObservableObject {
     /// The unwrapped master key, held only while the vault is open.
     private var masterKey: SymmetricKey?
     private var cancelRequested = false
+    /// Bumped by every open and by every close. A completion that does not
+    /// carry the current number is dropped: without it a vault opened on the
+    /// way in could land after the lock fired, leaving the library readable
+    /// behind the lock screen and a second index handle on the same journal.
+    private var openGeneration = 0
+    @Published private(set) var isOpening = false
+    private var hasReconciled = false
+    private var lastPurge: Date = .distantPast
+
+    private struct OpenTicket {
+        let generation: Int
+        let shouldReconcile: Bool
+    }
+
+    private func beginOpen() async -> OpenTicket {
+        await MainActor.run {
+            self.openGeneration += 1
+            self.isOpening = true
+            let shouldReconcile = !self.hasReconciled
+            self.hasReconciled = true
+            return OpenTicket(generation: self.openGeneration, shouldReconcile: shouldReconcile)
+        }
+    }
 
     init() {
         let settings = VaultSettings()
@@ -138,7 +166,7 @@ final class AppModel: ObservableObject {
     /// Opens the vault once a key is in hand. The index and every file stay
     /// shut until then: nothing is decrypted, replayed or swept while the lock
     /// screen is still up.
-    private func openVault(with key: SymmetricKey) async {
+    private func openVault(with key: SymmetricKey, ticket: OpenTicket) async {
         let result: Result<OpenedVault, Error> = await withCheckedContinuation { (continuation: CheckedContinuation<Result<OpenedVault, Error>, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
@@ -159,7 +187,10 @@ final class AppModel: ObservableObject {
                             throw VaultOpenError.keyMismatch
                         }
                     }
-                    let report = store.reconcile()
+                    // The sweep is crash recovery, not part of every open:
+                    // it stats every media file, and it only needs to run
+                    // once per process launch.
+                    let report = ticket.shouldReconcile ? store.reconcile() : VaultStore.ReconcileReport()
                     let opened = OpenedVault(store: store,
                                              report: report,
                                              droppedLines: index.droppedLines,
@@ -174,6 +205,7 @@ final class AppModel: ObservableObject {
         switch result {
         case .success(let opened):
             await MainActor.run {
+                guard ticket.generation == self.openGeneration else { return }
                 self.store = opened.store
                 self.masterKey = key
                 self.coordinator = ImportCoordinator(store: opened.store, settings: settings, library: library)
@@ -183,13 +215,17 @@ final class AppModel: ObservableObject {
                 self.keyMismatch = false
                 self.startupFailure = nil
                 self.reconcileNotice = Self.reconcileText(opened)
-                self.isReady = true
+                self.isOpening = false
+                // isReady is set when reload() publishes, not here: otherwise
+                // the grid draws an empty library over the index parse.
                 self.reload()
                 self.purgeExpired()
             }
         case .failure(let error):
             let message = Self.message(for: error)
             await MainActor.run {
+                guard ticket.generation == self.openGeneration else { return }
+                self.isOpening = false
                 if case VaultOpenError.keyMismatch = error { self.keyMismatch = true }
                 self.startupFailure = message
                 self.lock.lock()
@@ -246,6 +282,9 @@ final class AppModel: ObservableObject {
 
     /// Everything that must stop the moment the vault closes.
     func closeVault() {
+        // Any open still running is now stale and must not publish.
+        openGeneration += 1
+        isOpening = false
         store = nil
         coordinator = nil
         masterKey = nil
@@ -256,6 +295,8 @@ final class AppModel: ObservableObject {
         videoItems = []
         favoriteItems = []
         sections = []
+        isReady = false
+        reconcileNotice = nil
         let directory = FileManager.default.temporaryDirectory
         DispatchQueue.global(qos: .utility).async {
             for name in ["VaultPlayback", "VaultImport"] {
@@ -306,6 +347,9 @@ final class AppModel: ObservableObject {
 
     private func purgeExpired() {
         guard let store = store else { return }
+        let moment = Date()
+        guard moment.timeIntervalSince(lastPurge) > 3600 else { return }
+        lastPurge = moment
         DispatchQueue.global(qos: .utility).async {
             _ = try? store.purgeExpiredDeleted()
             DispatchQueue.main.async { self.reload() }
@@ -315,6 +359,9 @@ final class AppModel: ObservableObject {
     // MARK: - Lock
 
     func unlock(passcode: String) async -> LockController.UnlockResult {
+        // One open at a time. Two in flight means two VaultIndex instances and
+        // two append handles on the same journal file.
+        guard !isOpening else { return .unavailable }
         let result: LockController.UnlockResult = await withCheckedContinuation { (continuation: CheckedContinuation<LockController.UnlockResult, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(returning: self.lock.unlock(passcode: passcode))
@@ -326,19 +373,38 @@ final class AppModel: ObservableObject {
         }
         do {
             let key = try await resolveKey(passcode: passcode)
-            await openVault(with: key)
+            let ticket = await beginOpen()
+            await openVault(with: key, ticket: ticket)
             await MainActor.run { self.lockState = self.lock.state }
         } catch {
-            let message = Self.message(for: error)
+            // The passcode was right but the key did not come back. Nothing is
+            // open, so the app belongs behind the lock screen again: leaving it
+            // "unlocked" with no vault drew an empty library and offered no way
+            // back to the keypad.
             await MainActor.run {
-                self.startupFailure = message
+                self.startupFailure = Self.message(for: error)
+                self.lock.lock()
                 self.lockState = self.lock.state
+                self.closeVault()
             }
         }
         return result
     }
 
     func setPasscode(_ passcode: String) async throws {
+        // Refused before a byte is written: if this phone already holds a
+        // vault, a new record would replace the one that opens it and the
+        // photos would sit behind a passcode that opens nothing.
+        do {
+            try await preflightNewPasscode()
+        } catch {
+            // Said on the full failure screen, which carries the reset path:
+            // "wrong passcode" would leave the person typing the same eight
+            // digits forever.
+            await MainActor.run { self.startupFailure = Self.message(for: error) }
+            throw error
+        }
+
         let failure: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
@@ -358,18 +424,64 @@ final class AppModel: ObservableObject {
         // opened with it right away instead of waiting for the next unlock.
         do {
             let key = try await resolveKey(passcode: passcode)
-            await openVault(with: key)
+            let ticket = await beginOpen()
+            await openVault(with: key, ticket: ticket)
         } catch {
-            await MainActor.run { self.startupFailure = Self.message(for: error) }
+            await MainActor.run {
+                self.startupFailure = Self.message(for: error)
+                self.lock.lock()
+                self.lockState = self.lock.state
+            }
         }
-        reload()
+    }
+
+    /// True only for a phone with no vault on it yet. Anything else means a
+    /// passcode written now would open nothing.
+    private func preflightNewPasscode() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let keyring = VaultKeyring(store: KeychainKeyStore(), wrapped: KeychainWrappedKeyStore())
+                    let paths = try self.paths ?? VaultPaths.applicationDefault()
+                    let mediaFiles = (try? FileManager.default.contentsOfDirectory(atPath: paths.mediaDirectory.path).count) ?? 0
+                    let hasIndex = FileManager.default.fileExists(atPath: paths.indexFile.path)
+                    guard !(try keyring.hasWrappedKey()) && mediaFiles == 0 && !hasIndex else {
+                        throw VaultOpenError.keyMissingWithMedia
+                    }
+                    continuation.resume(returning: ())
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
     }
 
     func changePasscode(current: String, new: String) async throws {
-        let failure: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
+        guard PasscodeRule.isValid(new) else { throw LockError.weakPasscode }
+        guard let key = masterKey else { throw VaultOpenError.keyMismatch }
+
+        // 1. The old code has to be right before anything is written.
+        let check: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    try self.lock.changePasscode(current: current, new: new)
+                    try self.lock.verifyCurrentPasscode(current)
+                    continuation.resume(returning: nil)
+                } catch {
+                    continuation.resume(returning: error)
+                }
+            }
+        }
+        if let check = check { throw check }
+
+        // 2. The new code has to open the files that are already there before
+        //    the lock starts asking for it.
+        try await rewrapKey(key, passcode: new)
+
+        // 3. Only now does the record change.
+        let commit: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try self.lock.setPasscode(new)
                     continuation.resume(returning: nil)
                 } catch {
                     continuation.resume(returning: error)
@@ -377,11 +489,11 @@ final class AppModel: ObservableObject {
             }
         }
         await MainActor.run { self.lockState = self.lock.state }
-        if let failure = failure { throw failure }
-        // The same master key, wrapped under the new passcode. Without this the
-        // vault would stop opening the moment the passcode changed.
-        if let key = masterKey {
-            try await rewrapKey(key, passcode: new)
+        if let commit = commit {
+            // The record did not change, so the envelope goes back under the old
+            // code. Without this the vault would never open again.
+            try? await rewrapKey(key, passcode: current)
+            throw commit
         }
     }
 
@@ -393,6 +505,12 @@ final class AppModel: ObservableObject {
 
     var hasPasscode: Bool {
         lock.hasPasscode
+    }
+
+    /// The wall-clock moment the keypad opens again, so the lock screen can
+    /// restore a wait that was still running when the app was killed.
+    var lockoutUntil: Date? {
+        lock.lockoutUntil
     }
 
     var autoLockSeconds: TimeInterval {
@@ -407,18 +525,18 @@ final class AppModel: ObservableObject {
 
     /// Turning the switch on asks for the permission it needs right then, and
     /// turns itself back off with a reason if the answer cannot delete.
-    func setDeleteOriginals(_ enabled: Bool) async {
+    /// Turns the switch on, or turns it back off and returns why. The reason
+    /// goes back to the caller so the Settings sheet can show it while the
+    /// sheet is up: the library's alert sits behind the sheet and never appears.
+    func setDeleteOriginals(_ enabled: Bool) async -> String? {
         guard enabled else {
-            deleteOriginalsAfterImport = false
-            return
+            await MainActor.run { self.deleteOriginalsAfterImport = false }
+            return nil
         }
         let allowed = await PhotoLibraryAccess.requestDeleteAuthorization()
-        await MainActor.run {
-            self.deleteOriginalsAfterImport = allowed
-            if !allowed {
-                self.errorMessage = "مقدرناش ناخد صلاحية تعديل الصور، فحذف الأصل مقفول. لو عايزه: Settings > Photos > Photo Vault > Full Access."
-            }
-        }
+        await MainActor.run { self.deleteOriginalsAfterImport = allowed }
+        guard !allowed else { return nil }
+        return "مقدرناش ناخد صلاحية تعديل الصور، فحذف الأصل مقفول. لو عايزه: Settings > Photos > Photo Vault > Full Access."
     }
 
     func setBiometrics(_ enabled: Bool) {
@@ -439,7 +557,7 @@ final class AppModel: ObservableObject {
     }
 
     func unlockWithBiometrics() async {
-        guard biometricsEnabled else { return }
+        guard biometricsEnabled, !isOpening else { return }
         guard await Biometrics.authenticate(reason: "افتح خزنة الصور") else { return }
         let key: SymmetricKey? = await withCheckedContinuation { (continuation: CheckedContinuation<SymmetricKey?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -457,7 +575,8 @@ final class AppModel: ObservableObject {
             self.lock.unlockAfterBiometricSuccess()
             self.lockState = self.lock.state
         }
-        await openVault(with: key)
+        let ticket = await beginOpen()
+        await openVault(with: key, ticket: ticket)
     }
 
     func handleScenePhase(_ phase: ScenePhase) {
@@ -467,8 +586,13 @@ final class AppModel: ObservableObject {
             store?.purgeTemporaryExports()
         case .active:
             if lock.noteWillEnterForeground(autoLockAfter: settings.autoLockSeconds) {
-                lockState = .locked
+                lockState = lock.state
                 closeVault()
+            } else if lockState == .unlocked && store == nil && startupFailure == nil {
+                // Reported open with nothing behind it. Put the lock back
+                // rather than showing an empty library.
+                lock.lock()
+                lockState = lock.state
             }
         default:
             break
@@ -498,6 +622,7 @@ final class AppModel: ObservableObject {
                 self.photoItems = photos
                 self.videoItems = videos
                 self.favoriteItems = favorites
+                self.isReady = true
             }
         }
     }
@@ -564,6 +689,32 @@ final class AppModel: ObservableObject {
         try? store?.temporaryExport(id: item.id)
     }
 
+    /// One place for everything the app wants to say and no view used to show.
+    var currentNotice: String? {
+        savedNotice ?? noticeMessage ?? reconcileNotice
+    }
+
+    func dismissNotice() {
+        savedNotice = nil
+        noticeMessage = nil
+        reconcileNotice = nil
+    }
+
+    /// The viewer is a full screen cover, so the library's alert and notice bar
+    /// are both behind it. It asks for the outcome and shows it itself.
+    @discardableResult
+    func exportToLibraryReporting(_ id: UUID) async -> Bool {
+        guard let coordinator = coordinator else { return false }
+        do {
+            try await coordinator.exportToLibrary(id: id)
+            await MainActor.run { self.savedNotice = "اتحفظت في Photos." }
+            return true
+        } catch {
+            await MainActor.run { self.savedNotice = "مقدرتش أحفظها في Photos." }
+            return false
+        }
+    }
+
     func exportToLibrary(_ id: UUID) {
         guard let coordinator = coordinator else { return }
         Task {
@@ -582,7 +733,11 @@ final class AppModel: ObservableObject {
     // MARK: - Import
 
     func handlePickedItems(_ picks: [PhotosPickerItem]) async {
-        guard let coordinator = coordinator, !picks.isEmpty else { return }
+        guard !picks.isEmpty else { return }
+        guard let coordinator = coordinator else {
+            await MainActor.run { self.errorMessage = "الخزنة مش مفتوحة، فالصور ماتستوردتش." }
+            return
+        }
         let total = picks.count
         cancelRequested = false
         await MainActor.run {
@@ -651,18 +806,24 @@ final class AppModel: ObservableObject {
         guard let coordinator = coordinator else { return }
         let all = items
         guard !all.isEmpty else { return }
-        await MainActor.run { self.isBusy = true }
+        await MainActor.run {
+            self.isBusy = true
+            self.exportProgress = ImportProgress(done: 0, total: all.count)
+        }
         var saved = 0
-        for item in all {
+        for (position, item) in all.enumerated() {
             do {
                 try await coordinator.exportToLibrary(id: item.id)
                 saved += 1
             } catch {
-                continue
+                // One item that cannot be saved does not stop the rest.
             }
+            let progress = ImportProgress(done: position + 1, total: all.count)
+            await MainActor.run { self.exportProgress = progress }
         }
         await MainActor.run {
             self.isBusy = false
+            self.exportProgress = nil
             self.noticeMessage = "\(saved) من \(all.count) اتحفظوا في Photos."
             Theme.Haptics.success()
         }
@@ -677,12 +838,13 @@ final class AppModel: ObservableObject {
 
     func makeBackupFolder() async {
         guard let paths = paths else { return }
+        await MainActor.run { self.backupProgress = true }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
         let name = "PhotoVault-backup-" + formatter.string(from: Date())
-        let target = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(name, isDirectory: true)
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let target = documents.appendingPathComponent(name, isDirectory: true)
 
         let envelope: WrappedKeyEnvelope? = await withCheckedContinuation { (continuation: CheckedContinuation<WrappedKeyEnvelope?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -695,6 +857,15 @@ final class AppModel: ObservableObject {
         let built: URL? = await withCheckedContinuation { (continuation: CheckedContinuation<URL?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
+                    // One copy only. The old folder was never removed, so a single
+                    // backup doubled the app's storage for good, and a folder is a
+                    // poor thing to hand to a share sheet anyway.
+                    if let existing = try? FileManager.default.contentsOfDirectory(at: documents,
+                                                                                  includingPropertiesForKeys: nil) {
+                        for entry in existing where entry.lastPathComponent.hasPrefix("PhotoVault-backup-") {
+                            try? FileManager.default.removeItem(at: entry)
+                        }
+                    }
                     try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true, attributes: nil)
                     for folder in [paths.mediaDirectory, paths.thumbnailDirectory] {
                         let destination = target.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
@@ -709,18 +880,49 @@ final class AppModel: ObservableObject {
                     }
                     let note = "This is the encrypted Photo Vault. The files cannot be opened without the passcode. Keep it somewhere safe."
                     try? note.write(to: target.appendingPathComponent("README.txt"), atomically: true, encoding: .utf8)
-                    continuation.resume(returning: target)
+                    let archive = try AppModel.zip(target)
+                    try? FileManager.default.removeItem(at: target)
+                    continuation.resume(returning: archive)
                 } catch {
+                    try? FileManager.default.removeItem(at: target)
                     continuation.resume(returning: nil)
                 }
             }
         }
         await MainActor.run {
+            self.backupProgress = false
             self.backupURL = built
             if built == nil {
                 self.errorMessage = "مقدرناش نجهّز النسخة الاحتياطية."
             }
         }
+    }
+
+    /// Zips a folder with the upload coordination the system provides, which is
+    /// the only zip available without a third party library, and marks the
+    /// result to stay off iCloud: the vault tree is excluded, and an unprotected
+    /// copy beside it would be the one thing that leaves the phone.
+    private static func zip(_ directory: URL) throws -> URL {
+        var coordinationError: NSError?
+        var outcome = Result<URL, Error>.failure(NSError(domain: "PhotoVault", code: 1,
+                                                         userInfo: [NSLocalizedDescriptionKey: "zip failed"]))
+        NSFileCoordinator().coordinate(readingItemAt: directory, options: [.forUploading],
+                                       error: &coordinationError) { temporary in
+            let destination = directory.deletingLastPathComponent()
+                .appendingPathComponent(directory.lastPathComponent + ".zip")
+            try? FileManager.default.removeItem(at: destination)
+            do {
+                try FileManager.default.copyItem(at: temporary, to: destination)
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                var mutable = destination
+                try? mutable.setResourceValues(values)
+                outcome = .success(destination)
+            } catch {
+                outcome = .failure(error)
+            }
+        }
+        return try outcome.get()
     }
 
     // MARK: - Recovery
@@ -732,6 +934,15 @@ final class AppModel: ObservableObject {
     func clearStartupFailure() {
         startupFailure = nil
         keyMismatch = false
+        // The Keychain read that failed at launch may well work now.
+        lock.reloadRecord()
+        // A failed open can leave the lock saying "unlocked" with no store
+        // behind it, and the retry then lands on an empty grid that looks like a
+        // wiped vault. Go back to the keypad instead.
+        if store == nil {
+            lock.lock()
+        }
+        lockState = lock.state
     }
 
     /// Moves the whole vault folder aside instead of deleting it, so a reset is
@@ -753,12 +964,33 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        // The passcode record and the wrapped key belong to the files that were
+        // just moved aside. Left in place they are the same lock asking for the
+        // same forgotten code, which is why the reset used to go nowhere.
+        let forget: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let keyring = VaultKeyring(store: KeychainKeyStore(), wrapped: KeychainWrappedKeyStore())
+                try? keyring.deleteWrappedKey()
+                try? keyring.destroyKey()
+                try? KeychainBiometricKeyStore().deleteBiometricKey()
+                do {
+                    try self.lock.forgetPasscode()
+                    continuation.resume(returning: nil)
+                } catch {
+                    continuation.resume(returning: error)
+                }
+            }
+        }
         await MainActor.run {
             self.closeVault()
             self.startupFailure = nil
             self.keyMismatch = false
             self.reconcileNotice = nil
+            self.settings.biometricsEnabled = false
+            self.biometricsEnabled = false
+            self.lockState = self.lock.state
         }
+        if let forget = forget { throw forget }
     }
 
     static func makeRequest(from pick: PhotosPickerItem) async throws -> ImportRequest? {

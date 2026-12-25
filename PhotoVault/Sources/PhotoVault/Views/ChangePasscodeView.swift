@@ -124,12 +124,24 @@ struct ChangePasscodeView: View {
                     try await model.changePasscode(current: old, new: updated)
                     Theme.Haptics.success()
                     dismiss()
-                } catch {
+                } catch LockError.wrongCurrentPasscode {
                     reset(to: .current)
                     message = T.wrongCurrent
                     AccessibilityNotification.Announcement(T.wrongCurrent).post()
                     Theme.Haptics.failure()
                     withAnimation(.linear(duration: 0.42)) { attempts += 1 }
+                } catch LockError.lockedOut {
+                    reset(to: .current)
+                    message = "الكيباد مقفول شوية. استنى وبعدين جرّب."
+                    AccessibilityNotification.Announcement(message ?? "").post()
+                    Theme.Haptics.failure()
+                } catch {
+                    // Anything else is not a wrong passcode, and saying so sent
+                    // him round the loop with the right code in his hand.
+                    reset(to: .current)
+                    message = "مقدرناش نغيّر الباسكود. القديم لسه شغال."
+                    AccessibilityNotification.Announcement(message ?? "").post()
+                    Theme.Haptics.failure()
                 }
             }
         }

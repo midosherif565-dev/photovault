@@ -180,16 +180,19 @@ public final class KeychainKeyStore: KeyStore {
     }
 }
 
-/// The wrapped master key in the Keychain, behind a user-presence access
-/// control: reading it costs a Face ID or a device passcode check, so the item
-/// cannot be lifted by a tool that is merely running while the phone is open.
+/// The wrapped master key in the Keychain.
+///
+/// It used to be behind a `.userPresence` access control. The envelope is
+/// already sealed under a key derived from the passcode, so the control added
+/// no strength; it added a second Face ID prompt on the passcode path, and a
+/// cancelled prompt made a correct passcode fail to open the vault.
 public final class KeychainWrappedKeyStore: WrappedKeyStore {
     private let service: String
     private let account: String
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    public init(service: String = "com.mohamed.photovault.keys", account: String = "master.wrapped") {
+    public init(service: String = "com.mohamed.photovault.keys", account: String = "master.wrapped.v2") {
         self.service = service
         self.account = account
     }
@@ -202,46 +205,41 @@ public final class KeychainWrappedKeyStore: WrappedKeyStore {
         ]
     }
 
-    private var accessControl: SecAccessControl? {
-        SecAccessControlCreateWithFlags(nil,
-                                        kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                        .userPresence,
-                                        nil)
+    private var legacyQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "master.wrapped"
+        ]
+    }
+
+    /// Sealed under the passcode-derived key, so the item itself needs no
+    /// access control. The `.userPresence` control it used to carry meant the
+    /// passcode path asked for Face ID as well, and a cancelled prompt failed a
+    /// correct passcode.
+    private var plainAttributes: [String: Any] {
+        [kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
     }
 
     public func loadEnvelope() throws -> WrappedKeyEnvelope? {
-        var query = baseQuery
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw KeyStoreError.unexpectedStatus(status) }
-        guard let data = item as? Data else { throw KeyStoreError.writeVerificationFailed }
-        do {
-            return try decoder.decode(WrappedKeyEnvelope.self, from: data)
-        } catch {
-            throw KeyStoreError.writeVerificationFailed
-        }
+        if let data = try readData(baseQuery) { return try decode(data) }
+        guard let legacy = try readData(legacyQuery) else { return nil }
+        let envelope = try decode(legacy)
+        migrate(legacyData: legacy)
+        return envelope
     }
 
     public func saveEnvelope(_ envelope: WrappedKeyEnvelope) throws {
         let data = try encoder.encode(envelope)
-        var attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        ]
-        if let control = accessControl {
-            attributes[kSecAttrAccessControl as String] = control
-            attributes.removeValue(forKey: kSecAttrAccessible as String)
-        }
-        let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
+        let updateStatus = SecItemUpdate(baseQuery as CFDictionary,
+                                         [kSecValueData as String: data] as CFDictionary)
         if updateStatus == errSecSuccess { return }
         guard updateStatus == errSecItemNotFound else {
             throw KeyStoreError.unexpectedStatus(updateStatus)
         }
         var addQuery = baseQuery
-        addQuery.merge(attributes) { _, new in new }
+        addQuery.merge(plainAttributes) { _, new in new }
+        addQuery[kSecValueData as String] = data
         let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
         guard addStatus == errSecSuccess else {
             throw KeyStoreError.unexpectedStatus(addStatus)
@@ -249,10 +247,40 @@ public final class KeychainWrappedKeyStore: WrappedKeyStore {
     }
 
     public func deleteEnvelope() throws {
-        let status = SecItemDelete(baseQuery as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeyStoreError.unexpectedStatus(status)
+        for query in [baseQuery, legacyQuery] {
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                throw KeyStoreError.unexpectedStatus(status)
+            }
         }
+    }
+
+    private func readData(_ base: [String: Any]) throws -> Data? {
+        var query = base
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeyStoreError.unexpectedStatus(status) }
+        guard let data = item as? Data else { throw KeyStoreError.writeVerificationFailed }
+        return data
+    }
+
+    private func decode(_ data: Data) throws -> WrappedKeyEnvelope {
+        do {
+            return try decoder.decode(WrappedKeyEnvelope.self, from: data)
+        } catch {
+            throw KeyStoreError.writeVerificationFailed
+        }
+    }
+
+    private func migrate(legacyData: Data) {
+        var addQuery = baseQuery
+        addQuery.merge(plainAttributes) { _, new in new }
+        addQuery[kSecValueData as String] = legacyData
+        guard SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess else { return }
+        SecItemDelete(legacyQuery as CFDictionary)
     }
 }
 

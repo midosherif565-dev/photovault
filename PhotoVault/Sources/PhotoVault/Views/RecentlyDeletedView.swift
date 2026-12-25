@@ -17,7 +17,10 @@ struct RecentlyDeletedView: View {
                            title: T.deletedEmptyTitle,
                            message: T.deletedEmpty)
             } else {
-                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                // A LazyVGrid inside a plain VStack inside a ScrollView is not
+                // lazy: the stack asks the grid for its full height, so every
+                // cell is built at once and every thumbnail is decrypted at once.
+                LazyVStack(alignment: .leading, spacing: Theme.Space.s) {
                     Text(T.deletedNote)
                         .font(Theme.Text.footnote)
                         .foregroundStyle(Theme.inkSecondary)
@@ -26,18 +29,21 @@ struct RecentlyDeletedView: View {
 
                     LazyVGrid(columns: Self.columns, spacing: Theme.Space.gridGap) {
                         ForEach(model.deletedItems) { item in
-                            VStack(spacing: 4) {
-                                AssetCell(item: item, loader: model.thumbnails)
-                                Text(daysLeft(item))
-                                    .font(Theme.Text.caption)
-                                    .foregroundStyle(Theme.inkTertiary)
-                                    .lineLimit(1)
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture {
+                            Button {
                                 Theme.Haptics.tap()
                                 pending = item
+                            } label: {
+                                VStack(spacing: 4) {
+                                    AssetCell(item: item, loader: model.thumbnails)
+                                    Text(daysLeft(item))
+                                        .font(Theme.Text.caption)
+                                        .foregroundStyle(Theme.inkTertiary)
+                                        .lineLimit(1)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(item.originalFilename)، \(daysLeft(item))")
                         }
                     }
                 }

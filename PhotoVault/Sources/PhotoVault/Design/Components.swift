@@ -38,6 +38,38 @@ struct GlassPill: View {
     }
 }
 
+/// A small capsule that says what just happened. The library had four fields
+/// for this and no view drew any of them, so every success was silent.
+struct NoticeBar: View {
+    let text: String
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+            Text(text)
+                .font(Theme.Text.footnote)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.inkTertiary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(T.close)
+        }
+        .padding(.horizontal, Theme.Space.m)
+        .padding(.vertical, Theme.Space.s)
+        .background(GlassPill())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct Hairline: View {
     var inset: CGFloat = 0
     var body: some View {

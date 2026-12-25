@@ -35,8 +35,10 @@ public final class InMemoryPasscodeRecordStore: PasscodeRecordStore {
 /// existing item instead of deleting it first, so a failed write cannot throw
 /// the passcode away.
 ///
-/// The item carries a user-presence access control, so lifting the record out
-/// of the Keychain needs the phone unlocked and the person present.
+/// The item used to carry a `.userPresence` access control. That read happens
+/// during app init, before the scene is active, and came back
+/// `errSecInteractionNotAllowed` often enough that a single failure left the
+/// vault unopenable. It holds a verifier, not a key, so it needs no control.
 #if canImport(Security) && canImport(Darwin)
 public final class KeychainPasscodeStore: PasscodeRecordStore {
     private let service: String
@@ -44,7 +46,7 @@ public final class KeychainPasscodeStore: PasscodeRecordStore {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    public init(service: String = "com.mohamed.photovault.passcode", account: String = "record") {
+    public init(service: String = "com.mohamed.photovault.passcode", account: String = "record.v2") {
         self.service = service
         self.account = account
     }
@@ -57,20 +59,64 @@ public final class KeychainPasscodeStore: PasscodeRecordStore {
         ]
     }
 
-    private var accessControl: SecAccessControl? {
-        #if canImport(Security) && canImport(Darwin)
-        return SecAccessControlCreateWithFlags(nil,
-                                               kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                               .userPresence,
-                                               nil)
-        #else
-        return nil
-        #endif
+    /// Where every build before this one wrote the record: behind a
+    /// `.userPresence` access control, which made the read at launch fail while
+    /// the app was not yet active. Read once, then migrated and deleted.
+    private var legacyQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "record"
+        ]
+    }
+
+    /// The record is a PBKDF2 verifier, not a key. It needs "device unlocked"
+    /// and nothing more: what protects the vault is the passcode-derived key
+    /// that unwraps the master key.
+    private var plainAttributes: [String: Any] {
+        [kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
     }
 
     public func loadRecord() throws -> PasscodeHasher.Record? {
-        #if canImport(Security) && canImport(Darwin)
-        var query = baseQuery
+        if let data = try readData(baseQuery) { return try decode(data) }
+        guard let legacy = try readData(legacyQuery) else { return nil }
+        let record = try decode(legacy)
+        migrate(legacyData: legacy)
+        return record
+    }
+
+    public func saveRecord(_ record: PasscodeHasher.Record?) throws {
+        guard let record = record else {
+            for query in [baseQuery, legacyQuery] {
+                let status = SecItemDelete(query as CFDictionary)
+                guard status == errSecSuccess || status == errSecItemNotFound else {
+                    throw PasscodeStoreError.unexpectedStatus(status)
+                }
+            }
+            return
+        }
+        let data = try encoder.encode(record)
+        // Only the value is updated. kSecAttrAccessControl cannot be changed on
+        // an existing item (SecItemUpdate answers errSecParam), which is why
+        // changing the passcode used to fail with "cannot store passcode" and
+        // left the old record in place.
+        let updateStatus = SecItemUpdate(baseQuery as CFDictionary,
+                                         [kSecValueData as String: data] as CFDictionary)
+        if updateStatus == errSecSuccess { return }
+        guard updateStatus == errSecItemNotFound else {
+            throw PasscodeStoreError.unexpectedStatus(updateStatus)
+        }
+        var addQuery = baseQuery
+        addQuery.merge(plainAttributes) { _, new in new }
+        addQuery[kSecValueData as String] = data
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            throw PasscodeStoreError.unexpectedStatus(addStatus)
+        }
+    }
+
+    private func readData(_ base: [String: Any]) throws -> Data? {
+        var query = base
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -78,48 +124,25 @@ public final class KeychainPasscodeStore: PasscodeRecordStore {
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw PasscodeStoreError.unexpectedStatus(status) }
         guard let data = item as? Data else { throw PasscodeStoreError.corruptRecord }
+        return data
+    }
+
+    private func decode(_ data: Data) throws -> PasscodeHasher.Record {
         do {
             return try decoder.decode(PasscodeHasher.Record.self, from: data)
         } catch {
             throw PasscodeStoreError.corruptRecord
         }
-        #else
-        return nil
-        #endif
     }
 
-    public func saveRecord(_ record: PasscodeHasher.Record?) throws {
-        #if canImport(Security) && canImport(Darwin)
-        guard let record = record else {
-            let status = SecItemDelete(baseQuery as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else {
-                throw PasscodeStoreError.unexpectedStatus(status)
-            }
-            return
-        }
-        let data = try encoder.encode(record)
-        var attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        ]
-        if let control = accessControl {
-            attributes[kSecAttrAccessControl as String] = control
-            attributes.removeValue(forKey: kSecAttrAccessible as String)
-        }
-        let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
-        if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw PasscodeStoreError.unexpectedStatus(updateStatus)
-        }
+    /// Written to the new item before the old one is deleted, so a failed write
+    /// leaves the only copy of the passcode where it was.
+    private func migrate(legacyData: Data) {
         var addQuery = baseQuery
-        addQuery.merge(attributes) { _, new in new }
-        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw PasscodeStoreError.unexpectedStatus(addStatus)
-        }
-        #else
-        _ = record
-        #endif
+        addQuery.merge(plainAttributes) { _, new in new }
+        addQuery[kSecValueData as String] = legacyData
+        guard SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess else { return }
+        SecItemDelete(legacyQuery as CFDictionary)
     }
 }
 

@@ -54,13 +54,15 @@ enum T {
     static let deletedEmptyTitle = "مفيش حاجة محذوفة"
 
     // Viewer
-    static let couldNotOpen = "العنصر ده مش عايف يتفتح."
+    static let couldNotOpen = "العنصر ده مش عارف يتفتح."
     static let capturedOn = "اتصورت في"
     static let vaultItem = "من الخزنة"
 
     // Search
-    static let searchPrompt = "شهر أو يوم"
+    static let searchPrompt = "شهر، يوم، أو اسم ملف"
     static let searchTitle = "دوّر في الخزنة"
+    static let searchHint = "بيبحث بالشهر أو اليوم، وباسم الملف، وبكلمة «مفضلة»."
+    static let searchEmptyBody = "الخزنة لسه فاضية. روح للمكتبة ودوس + وهات صورك الأول."
 
     // Lock and passcode
     static let lockTitle = "الخزنة مقفولة"
