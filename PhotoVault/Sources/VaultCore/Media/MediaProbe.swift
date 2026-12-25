@@ -122,7 +122,7 @@ public enum MediaProbe {
         var options = base
         options[kCGImageSourceCreateThumbnailFromImageIfAbsent] = true
         if let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-           CGImageGetWidth(image) >= maxPixelSize * 9 / 10 {
+           image.width >= maxPixelSize * 9 / 10 {
             return image
         }
         options.removeValue(forKey: kCGImageSourceCreateThumbnailFromImageIfAbsent)
