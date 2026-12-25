@@ -22,8 +22,6 @@ struct SearchView: View {
     @State private var generation = 0
     @Namespace private var zoom
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
-                                       count: 3)
 
     private var tokens: [String] { SearchIndex.tokens(from: query) }
     private var narrowed: Bool { !tokens.isEmpty || onlyFavorites || onlyVideos }
@@ -53,7 +51,7 @@ struct SearchView: View {
                            title: T.noResultsTitle,
                            message: T.noResultsBody)
             } else {
-                LazyVGrid(columns: Self.columns, spacing: Theme.Space.gridGap) {
+                LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
                     ForEach(results) { item in
                         Button {
                             viewing = item

@@ -9,8 +9,6 @@ struct RecentlyDeletedView: View {
     @State private var viewing: VaultItem?
     @Namespace private var zoom
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
-                                       count: 3)
 
     var body: some View {
         ScrollView {
@@ -29,7 +27,7 @@ struct RecentlyDeletedView: View {
                         .padding(.horizontal, Theme.Space.m)
                         .padding(.top, Theme.Space.xs)
 
-                    LazyVGrid(columns: Self.columns, spacing: Theme.Space.gridGap) {
+                    LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
                         ForEach(model.deletedItems) { item in
                             Button {
                                 Theme.Haptics.tap()

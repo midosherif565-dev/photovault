@@ -13,8 +13,6 @@ struct LibraryView: View {
     @State private var viewing: VaultItem?
     @Namespace private var zoom
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
-                                       count: 3)
     private static let topID = "library-top"
 
     var body: some View {
@@ -122,7 +120,7 @@ struct LibraryView: View {
     // MARK: - Grid
 
     private func grid(for section: MonthSection) -> some View {
-        LazyVGrid(columns: Self.columns, spacing: Theme.Space.gridGap) {
+        LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
             ForEach(section.items) { item in
                 Button {
                     tapped(item)

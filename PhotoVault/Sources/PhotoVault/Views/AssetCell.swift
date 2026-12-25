@@ -2,6 +2,15 @@ import SwiftUI
 import UIKit
 import VaultCore
 
+/// The thumbnail grid every screen shares: equal square cells, four to a row,
+/// one gap between columns and the same gap between rows. A row that cannot be
+/// filled simply ends. Nothing is stretched to fill a line and no empty slot is
+/// ever drawn.
+enum ThumbnailGrid {
+    static let gap: CGFloat = Theme.Space.gridGap
+    static let columns = Array(repeating: GridItem(.flexible(), spacing: gap), count: 4)
+}
+
 /// One tile in the grid. Square, nearly touching its neighbours, with the
 /// metadata kept to two small marks so the photo itself is the only thing
 /// asking for attention.
@@ -28,7 +37,14 @@ struct AssetCell: View {
     }
 
     var body: some View {
-        content
+        // The square is the cell's layout, not the picture. The image is an
+        // overlay of that square, so no asset can make its own cell a different
+        // size and leave the row ragged.
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { content }
+            .clipShape(Rectangle())
+            .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityDescription)
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -100,9 +116,7 @@ struct AssetCell: View {
             }
             .padding(5)
         }
-        .aspectRatio(1, contentMode: .fit)
         .clipped()
-        .contentShape(Rectangle())
         .animation(Theme.Motion.soft, value: selected)
         .animation(Theme.Motion.soft, value: image == nil)
         .task(id: item.id) {

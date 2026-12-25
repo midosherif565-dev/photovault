@@ -16,8 +16,6 @@ struct FilteredGridView: View {
     @State private var viewing: VaultItem?
     @Namespace private var zoom
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.gridGap),
-                                       count: 3)
 
     private var items: [VaultItem] {
         switch filter {
@@ -34,7 +32,7 @@ struct FilteredGridView: View {
                            title: T.filteredEmptyTitle,
                            message: T.filteredEmptyBody)
             } else {
-                LazyVGrid(columns: Self.columns, spacing: Theme.Space.gridGap) {
+                LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
                     ForEach(items) { item in
                         Button {
                             viewing = item

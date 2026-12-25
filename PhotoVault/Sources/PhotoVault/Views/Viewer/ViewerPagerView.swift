@@ -8,10 +8,19 @@ import VaultCore
 /// Five slots, not three: the page entering the ring then has two full pages of
 /// lead time, so a page that is still decoding can never be in front of the user.
 ///
-/// The rule that makes paging look continuous: when the nearest page changes,
-/// the ring contents and `contentOffset` move by the same amount inside the same
-/// runloop. Apart by one frame and the screen presents new content at the old
-/// offset, which is the visible cut.
+/// Two rules hold this together.
+///
+/// The ring is only ever reassigned when the scroll has settled, never during a
+/// drag. At that moment the page frames and the `contentOffset` are moved by the
+/// same amount inside one runloop, with the screen at rest, so the visible
+/// picture does not change and there is no cut. During the drag the ring already
+/// holds the pages either side, so nothing has to be rebuilt under the finger.
+///
+/// The scroll view's own range is exactly the pages that exist: `contentSize` is
+/// `min(items.count, slotCount)` pages wide, and the ring is placed so that the
+/// first item sits in slot 0 and the last in the last slot. At either end there
+/// is physically nowhere to scroll, so the page simply does not move: no empty
+/// slot, no black strip, no rubber band, no edge indicator.
 final class ViewerPagerView: UIView, UIScrollViewDelegate {
 
     static let slotCount = 5
@@ -20,6 +29,11 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
     private var pages: [ViewerPageView] = []
     private var items: [VaultItem] = []
     private(set) var currentIndex = 0
+    /// The item index shown in slot 0. Moves so the current page lands in the
+    /// slot the range needs it to be in.
+    private var base = 0
+    /// The slot holding the page on screen.
+    private var anchor = 0
     private var box: CGSize = .zero
     private var scale: CGFloat = 3
     private var needsRecentering = true
@@ -39,6 +53,13 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
     var onDismiss: (() -> Void)?
 
     private var centerSlot: Int { ViewerPagerView.slotCount / 2 }
+    private var visibleSlots: Int { min(items.count, ViewerPagerView.slotCount) }
+    private var pageExtent: CGFloat {
+        bounds.width > 0 ? CGFloat(visibleSlots) * bounds.width : 0
+    }
+    private var restOffset: CGFloat {
+        bounds.width > 0 ? CGFloat(anchor) * bounds.width : 0
+    }
 
     init(model: AppModel) {
         self.model = model
@@ -48,7 +69,7 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         scrollView.frame = bounds
         scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         scrollView.isPagingEnabled = true
-        // Rubber-banding at the ends would show an empty slot.
+        // A rubber band at an end would reveal the space beyond the last page.
         scrollView.bounces = false
         scrollView.decelerationRate = .fast
         scrollView.alwaysBounceHorizontal = false
@@ -83,6 +104,7 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
     func setItems(_ newItems: [VaultItem], startAt index: Int) {
         items = newItems
         currentIndex = newItems.isEmpty ? 0 : min(max(0, index), newItems.count - 1)
+        recomputeSlots()
         needsRecentering = true
         setNeedsLayout()
         layoutIfNeeded()
@@ -111,8 +133,8 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         updatePagingEnabled()
         guard !active, bounds.width > 0 else { return }
         // The pull may have left the offset a little off its page.
-        let centre = CGPoint(x: bounds.width * CGFloat(centerSlot), y: 0)
-        if scrollView.contentOffset != centre { scrollView.contentOffset = centre }
+        let rest = CGPoint(x: restOffset, y: 0)
+        if scrollView.contentOffset != rest { scrollView.contentOffset = rest }
     }
 
     /// Viewer closed: cancel everything and release the player and the pictures.
@@ -122,6 +144,37 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         ViewerPosterStore.shared.clear()
         SharedVideoPlayer.shared.recycle()
         VideoAudio.deactivate()
+    }
+
+    // MARK: - Slots
+
+    /// Where the ring sits for the current page: the first item in slot 0 at the
+    /// start of the library, the last in the last slot at the end, the current
+    /// page in the middle everywhere else.
+    private func recomputeSlots() {
+        let visible = visibleSlots
+        guard visible > 0 else {
+            base = 0
+            anchor = 0
+            return
+        }
+        base = min(max(currentIndex - centerSlot, 0), max(0, items.count - visible))
+        anchor = min(max(currentIndex - base, 0), visible - 1)
+    }
+
+    private func layoutPages() {
+        guard bounds.width > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        scrollView.frame = bounds
+        for (slot, page) in pages.enumerated() {
+            page.frame = CGRect(x: CGFloat(slot) * bounds.width,
+                                y: 0,
+                                width: bounds.width,
+                                height: bounds.height)
+        }
+        scrollView.contentSize = CGSize(width: pageExtent, height: bounds.height)
+        CATransaction.commit()
     }
 
     // MARK: - Layout
@@ -143,25 +196,16 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         }
         if bounds.size != lastLayoutSize {
             lastLayoutSize = bounds.size
+            needsRecentering = true
             changed = true
         }
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        scrollView.frame = bounds
-        for (slot, page) in pages.enumerated() {
-            page.frame = CGRect(x: CGFloat(slot) * bounds.width,
-                                y: 0,
-                                width: bounds.width,
-                                height: bounds.height)
-        }
-        scrollView.contentSize = CGSize(width: bounds.width * CGFloat(ViewerPagerView.slotCount),
-                                        height: bounds.height)
+        recomputeSlots()
+        layoutPages()
         if needsRecentering {
-            scrollView.contentOffset = CGPoint(x: bounds.width * CGFloat(centerSlot), y: 0)
+            scrollView.contentOffset = CGPoint(x: restOffset, y: 0)
             needsRecentering = false
         }
-        CATransaction.commit()
 
         if changed {
             for page in pages where page.pageIndex >= 0 { page.resetZoom() }
@@ -171,74 +215,77 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
 
     // MARK: - Scrolling
 
-    /// Integer arithmetic and nothing else: no decode, no layout, no view work.
-    ///
-    /// Writing `contentOffset` calls this delegate again, synchronously, before
-    /// the ring has been updated, and a shift of two or more pages always lands
-    /// on an exact half page on the way. Without the guard the two calls hand
-    /// the shift back and forth for ever.
+    /// Nothing here moves the ring. The ring already holds the pages either
+    /// side, and shifting it mid-drag is what used to cut. The only thing this
+    /// does is hold the offset inside the range if a layout change left it
+    /// stale for a frame.
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isShifting else { return }
-        let width = scrollView.bounds.width
-        guard width > 0, !items.isEmpty else { return }
-
         isShifting = true
         defer { isShifting = false }
 
-        let centre = width * CGFloat(centerSlot)
+        let width = bounds.width
+        guard width > 0, !items.isEmpty else { return }
 
-        // The swipe-down owns the screen while it runs: the pager stays on its
-        // page instead of being switched off and stranded between two.
         if dismissDragActive {
-            if scrollView.contentOffset.x != centre {
-                scrollView.contentOffset = CGPoint(x: centre, y: 0)
+            if scrollView.contentOffset.x != restOffset {
+                scrollView.contentOffset = CGPoint(x: restOffset, y: 0)
             }
             return
         }
 
-        // The first and the last item have nothing beyond them, so the offset is
-        // held at the centre instead of letting an empty slot slide in.
-        if (currentIndex == 0 && scrollView.contentOffset.x < centre)
-            || (currentIndex == items.count - 1 && scrollView.contentOffset.x > centre) {
-            scrollView.contentOffset = CGPoint(x: centre, y: 0)
-            return
+        let maximum = max(0, pageExtent - width)
+        let x = scrollView.contentOffset.x
+        if x < 0 || x > maximum {
+            scrollView.contentOffset = CGPoint(x: min(max(0, x), maximum), y: 0)
         }
-
-        let raw = (scrollView.contentOffset.x - centre) / width
-        let steps = Int(raw.rounded())
-        guard steps != 0 else { return }
-        shiftWindow(by: steps, width: width)
     }
 
-    private func shiftWindow(by steps: Int, width: CGFloat) {
-        // Clamp the destination first, then move the offset by the number of
-        // pages actually taken: a shift of two at the last page used to move the
-        // offset twice and the ring once, and every later swipe was a page out.
-        let target = min(max(currentIndex + steps, 0), items.count - 1)
-        let applied = target - currentIndex
-        guard applied != 0 else {
-            scrollView.contentOffset = CGPoint(x: width * CGFloat(centerSlot), y: 0)
-            return
-        }
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        // A release exactly on a page boundary does not decelerate, and then
+        // there is no didEndDecelerating to settle on.
+        if !decelerate { settle() }
+    }
 
-        currentIndex = target
-        // The offset moves with the ring, so the pixels under the finger never
-        // change.
-        scrollView.contentOffset.x -= CGFloat(applied) * width
-        applyWindow()
-        reportCurrentItem()
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { settle() }
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { settle() }
+
+    /// The scroll has stopped. This is the one place the ring and the offset
+    /// move, together, with nothing moving on screen.
+    private func settle() {
+        guard !isShifting else { return }
+        isShifting = true
+        defer { isShifting = false }
+
+        let width = bounds.width
+        let visible = visibleSlots
+        guard width > 0, visible > 0 else { return }
+
+        let slot = min(max(Int((scrollView.contentOffset.x / width).rounded()), 0), visible - 1)
+        let index = min(max(base + slot, 0), items.count - 1)
+
+        let changed = index != currentIndex
+        currentIndex = index
+        recomputeSlots()
+        layoutPages()
+        if changed {
+            applyWindow()
+            reportCurrentItem()
+        }
+        // Content and offset move by the same amount, in this call, at rest.
+        let rest = CGPoint(x: restOffset, y: 0)
+        if scrollView.contentOffset != rest { scrollView.contentOffset = rest }
     }
 
     // MARK: - Window
 
-    /// The centre page first, then outwards, so the page on screen is the first
+    /// The current page first, then outwards, so the page on screen is the first
     /// thing decoded when the viewer opens.
     private var slotOrder: [Int] {
-        let center = centerSlot
-        var order = [center]
+        var order = [anchor]
         for distance in 1...(ViewerPagerView.slotCount / 2) {
-            order.append(center + distance)
-            order.append(center - distance)
+            order.append(anchor + distance)
+            order.append(anchor - distance)
         }
         return order.filter { pages.indices.contains($0) }
     }
@@ -248,7 +295,7 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         guard !items.isEmpty, box.width > 0 else { return }
 
         for slot in slotOrder {
-            let index = currentIndex - centerSlot + slot
+            let index = base + slot
             let page = pages[slot]
             if items.indices.contains(index) {
                 page.show(item: items[index], index: index, box: box, scale: scale)
@@ -256,8 +303,10 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
                 page.showBlank()
             }
         }
-        pages[centerSlot].makeCurrent()
-        // Recomputed from scratch on every window shift, so a page that was
+        if pages.indices.contains(anchor) {
+            pages[anchor].makeCurrent()
+        }
+        // Recomputed from scratch on every window change, so a page that was
         // recycled while zoomed can never leave paging switched off.
         updatePagingEnabled()
     }
