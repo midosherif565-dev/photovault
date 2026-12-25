@@ -127,6 +127,10 @@ public final class ChunkedFileWriter {
     private var closed = false
 
     public private(set) var plaintextBytesWritten = 0
+    /// The most bytes this writer held in memory at any one moment: one chunk
+    /// plus its tag, whatever the size of the file. A deterministic number a
+    /// test can hold to, unlike a resident-set reading.
+    public private(set) var peakBytesHeld = 0
 
     public init(url: URL, itemID: UUID, masterKey: SymmetricKey) throws {
         FileManager.default.createFile(atPath: url.path, contents: nil)
@@ -171,6 +175,7 @@ public final class ChunkedFileWriter {
         var payload = sealed.ciphertext
         payload.append(sealed.tag)
         guard payload.count <= Int(UInt32.max) else { throw VaultFileError.chunkTooLarge }
+        peakBytesHeld = max(peakBytesHeld, payload.count)
         try handle.write(contentsOf: VaultFileFormat.bigEndianBytes(UInt32(payload.count)))
         try handle.write(contentsOf: payload)
         counter += 1
@@ -201,6 +206,9 @@ public final class ChunkedFileReader {
     private let noncePrefix: Data
     private var counter: UInt64 = 0
     private var closed = false
+    /// The most bytes the reader held at one moment: one ciphertext chunk and
+    /// the plaintext it decoded to, never the file.
+    public private(set) var peakBytesHeld = 0
 
     public init(url: URL, itemID: UUID, masterKey: SymmetricKey) throws {
         guard let handle = try? FileHandle(forReadingFrom: url) else {
@@ -243,6 +251,7 @@ public final class ChunkedFileReader {
             throw VaultFileError.corruptChunk
         }
         let payload = try VaultFileFormat.readExactly(handle, count: length)
+        peakBytesHeld = max(peakBytesHeld, payload.count)
         let tag = payload.suffix(VaultFileFormat.tagLength)
         let ciphertext = payload.prefix(length - VaultFileFormat.tagLength)
         let nonce = try VaultFileFormat.nonce(prefix: noncePrefix, counter: counter)

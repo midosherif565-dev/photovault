@@ -70,12 +70,15 @@ final class ScaleTests: XCTestCase {
         let after = MemoryProbe.residentBytes()
         XCTAssertEqual(item.byteSize, size)
 
+        // The deterministic check: what the writer and reader actually held at
+        // once, counted by them. Two chunks is the ceiling whatever the file
+        // weighs, and a reader that pulls the whole file in blows past it
+        // immediately instead of depending on how a simulator reports memory.
+        XCTAssertGreaterThan(store.peakChunkBytes, 0, "the counter has to see the chunks")
+        XCTAssertLessThanOrEqual(store.peakChunkBytes, store.chunkSize * 2,
+                                 "import held \(store.peakChunkBytes) bytes of a \(size) byte file at once")
+
         let growth = max(0, after - before)
-        // The ceiling is half the file, not a fixed number of megabytes. A
-        // simulator's resident set drifts by a few megabytes on its own, but a
-        // reader that pulls the whole file in adds the whole file: at 48 MB
-        // that is 48 MB of growth against a 24 MB ceiling, so the test still
-        // fails the moment streaming is lost.
         XCTAssertGreaterThan(before, 0, "the memory probe has to work before it can measure")
         XCTAssertLessThan(growth, size / 2,
                           "importing \(megabytes) MB grew memory by \(growth / 1024 / 1024) MB")
@@ -86,9 +89,11 @@ final class ScaleTests: XCTestCase {
         let exportedSize = (try FileManager.default.attributesOfItem(atPath: exported.path)[.size] as? NSNumber)?.intValue
         XCTAssertEqual(exportedSize, size)
 
-        let exportedHead = try FileHandle(forReadingFrom: exported)
-        let head = try exportedHead.read(upToCount: 16)
-        try exportedHead.close()
-        XCTAssertEqual(head, Data(repeating: 0x5A, count: 16))
+        // And the bytes that came back are the bytes that went in.
+        XCTAssertEqual(try Fixture.sha256(ofFileAt: sourceURL),
+                       try Fixture.sha256(ofFileAt: exported),
+                       "the exported file is not the file that was imported")
+        XCTAssertLessThanOrEqual(store.peakChunkBytes, store.chunkSize * 2,
+                                 "export held \(store.peakChunkBytes) bytes at once")
     }
 }

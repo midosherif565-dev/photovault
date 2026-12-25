@@ -31,6 +31,11 @@ public final class VaultStore {
     /// How much plaintext goes into one encrypted chunk.
     public var chunkSize: Int = VaultFileFormat.defaultChunkSize
 
+    /// The most bytes the last import or export held in memory at once. One
+    /// chunk, whatever the file weighs, and a number a test can assert on
+    /// without a resident-set reading that drifts on a simulator.
+    public private(set) var peakChunkBytes = 0
+
     /// How long a deleted item stays recoverable before it is purged for good.
     public var recentlyDeletedRetention: TimeInterval = 30 * 24 * 60 * 60
 
@@ -81,6 +86,7 @@ public final class VaultStore {
                 try writer.append(piece)
             }
             try writer.finish()
+            peakChunkBytes = max(peakChunkBytes, writer.peakBytesHeld)
         } catch {
             writer.cancel()
             try? fileManager.removeItem(at: mediaURL)
@@ -506,6 +512,7 @@ public final class VaultStore {
             let reader = try ChunkedFileReader(url: url, itemID: item.id, masterKey: key)
             defer { reader.close() }
             while let chunk = try reader.nextChunk() {
+                peakChunkBytes = max(peakChunkBytes, reader.peakBytesHeld)
                 try body(chunk)
             }
             return

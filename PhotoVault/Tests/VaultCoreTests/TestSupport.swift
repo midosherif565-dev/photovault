@@ -53,6 +53,18 @@ enum Fixture {
         return try VaultStore(paths: paths, index: index, key: key, now: now)
     }
 
+    /// SHA-256 of a file, read in pieces so the check itself never loads the
+    /// file: a round trip can then be compared byte for byte at any size.
+    static func sha256(ofFileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let piece = try handle.read(upToCount: 1024 * 1024), !piece.isEmpty {
+            hasher.update(data: piece)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     /// Deterministic bytes that are not all the same, so a chunk boundary or a
     /// shifted byte would show up in a comparison.
     static func sampleBytes(_ count: Int) -> Data {
