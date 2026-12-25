@@ -67,7 +67,23 @@ struct ExportArchiveView: View {
                     .disabled(!canExport)
 
                     if model.archiveWorking {
-                        ProgressView().frame(maxWidth: .infinity)
+                        VStack(spacing: Theme.Space.s) {
+                            ProgressView()
+                            Button(T.archiveCancel) {
+                                model.cancelArchiveExport()
+                            }
+                            .font(Theme.Text.label)
+                            .foregroundStyle(Theme.danger)
+                        }
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        Text(T.archivePreviewTitle)
+                            .font(Theme.Text.caption)
+                            .foregroundStyle(Theme.inkTertiary)
+                        Text(T.archivePreviewLine(model.archivePreview.count,
+                                                  Format.bytes(model.archivePreview.bytes)))
+                            .font(Theme.Text.label)
+                            .foregroundStyle(Theme.ink)
                     }
 
                     if let url = model.archiveURL {
@@ -104,6 +120,7 @@ struct ExportArchiveView: View {
                     .foregroundStyle(Theme.accent)
                 }
             }
+            .task { model.refreshArchivePreview() }
             .onDisappear { model.clearArchiveFile() }
         }
     }
@@ -116,6 +133,8 @@ struct ExportArchiveView: View {
 /// mixing two libraries is how a restore silently eats a photo.
 struct ImportArchiveView: View {
     @ObservedObject var model: AppModel
+    /// A `.pvault` that arrived from Files, Mail or AirDrop, already chosen.
+    var initialURL: URL?
     @Environment(\.dismiss) private var dismiss
 
     @State private var showPicker = false
@@ -197,6 +216,9 @@ struct ImportArchiveView: View {
                         .foregroundStyle(Theme.accent)
                 }
             }
+            .task {
+                if let initialURL { picked = initialURL }
+            }
             .fileImporter(isPresented: $showPicker,
                           allowedContentTypes: [UTType.data],
                           allowsMultipleSelection: false) { result in
@@ -223,6 +245,7 @@ struct RecoveryCodeSheet: View {
     @State private var gateB: String = ""
     @State private var problem: String?
     @State private var copied = false
+    @State private var showLeaveConfirm = false
 
     private var groups: [String] {
         RecoveryCode.formatted(model.recoveryCode ?? "").components(separatedBy: "-")
@@ -279,10 +302,11 @@ struct RecoveryCodeSheet: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
 
-                SectionLabel(text: T.recoveryGateTitle)
+                SectionLabel(text: T.recoveryGateTitle(gateIndices.map { "\($0 + 1)" }))
                 HStack(spacing: Theme.Space.s) {
                     ForEach(Array(gateIndices.enumerated()), id: \.offset) { pair in
-                        TextField("", text: pair.offset == 0 ? $gateA : $gateB)
+                        TextField("", text: pair.offset == 0 ? $gateA : $gateB,
+                                  prompt: Text(T.recoveryGatePlaceholder("\(gateIndices[pair.offset] + 1)")))
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .multilineTextAlignment(.center)
@@ -308,11 +332,27 @@ struct RecoveryCodeSheet: View {
                     }
                 }
                 .disabled(!gateSatisfied)
+
+                // A screen that cannot be left is a trap: the code is on the
+                // page either way, and leaving is his call.
+                Button(T.recoveryLater) {
+                    showLeaveConfirm = true
+                }
+                .font(Theme.Text.label)
+                .foregroundStyle(Theme.inkSecondary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .confirmationDialog(T.recoveryLeaveTitle, isPresented: $showLeaveConfirm, titleVisibility: .visible) {
+                    Button(T.recoveryLater, role: .destructive) {
+                        model.dismissRecoveryCode()
+                    }
+                    Button(T.cancel, role: .cancel) {}
+                } message: {
+                    Text(T.recoveryShowOnce)
+                }
             }
             .padding(Theme.Space.m)
         }
         .background(VaultBackground())
-        .interactiveDismissDisabled(true)
     }
 }
 

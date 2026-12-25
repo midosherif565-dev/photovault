@@ -50,6 +50,10 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
 
     /// Fires when the settled page changes. Never do image work here.
     var onItemChange: ((UUID) -> Void)?
+    /// True while the viewer's chrome is hidden. The host owns the chrome, so
+    /// it reports its state back here.
+    var isChromeHidden = false
+
     /// A single tap on a photo page: the viewer toggles its chrome.
     var onPhotoTap: (() -> Void)?
     /// The dismiss drag moved: 0 at rest, 1 at the dismiss threshold.
@@ -93,6 +97,13 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
             }
             page.onSingleTap = { [weak self] page in
                 self?.handleTap(on: page)
+            }
+            // A film that cannot open takes its scrubber with it: a live track
+            // under a dead film is a lie.
+            page.onVideoFailed = { [weak self] page in
+                guard let self, page === self.currentPage else { return }
+                self.scrubber.detach()
+                self.scrubber.isHidden = true
             }
             scrollView.addSubview(page)
             pages.append(page)
@@ -402,7 +413,14 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
         guard page.pageIndex >= 0 else { return }
         switch page.kind {
         case .video:
-            // No double tap exists on a film, so this fires with no delay.
+            // A film's single tap is shared with the chrome: if the chrome is
+            // hidden, the first tap brings it back, and only the next one plays
+            // or pauses. Otherwise a film with the chrome hidden could never
+            // get its close button back.
+            if isChromeHidden {
+                onPhotoTap?()
+                return
+            }
             let playing = SharedVideoPlayer.shared.toggle()
             page.flashIndicator(nowPlaying: playing)
             scrubber.reveal()

@@ -97,6 +97,7 @@ public struct RecoveryKeyFile: Codable, Equatable {
     }
 
     public func unwrap(code: String) throws -> SymmetricKey {
+        guard (1...10_000_000).contains(iterations) else { throw RecoveryError.badCode }
         let normalized = RecoveryCode.normalize(code)
         guard normalized.count == RecoveryCode.characterCount else { throw RecoveryError.badCode }
         let kek = SymmetricKey(data: PasscodeHasher.pbkdf2(password: Data(normalized.utf8),

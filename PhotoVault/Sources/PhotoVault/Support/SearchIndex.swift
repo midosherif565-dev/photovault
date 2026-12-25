@@ -37,6 +37,17 @@ enum SearchIndex {
         items.map { SearchEntry(item: $0, haystack: haystack(for: $0)) }
     }
 
+    /// After an import, only the new items are prepared: the rest of the index
+    /// is still correct, and rebuilding it is a full pass for one photo.
+    static func merge(existing: [SearchEntry], with items: [VaultItem]) -> [SearchEntry] {
+        IncrementalIndex.merge(existing: existing,
+                               items: items,
+                               key: { $0.id },
+                               entryKey: { $0.item.id },
+                               entryItem: { $0.item },
+                               make: { SearchEntry(item: $0, haystack: haystack(for: $0)) })
+    }
+
     // MARK: - Matching
 
     /// Every word has to match, so "ديسمبر 23" narrows the list instead of

@@ -5,6 +5,7 @@ import SwiftUI
 /// back is a nag.
 struct TourView: View {
     var onFinish: () -> Void
+    var onManual: () -> Void = {}
 
     @State private var page = 0
 
@@ -52,6 +53,16 @@ struct TourView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             Spacer(minLength: 0)
+
+            if page == cards.count - 1 {
+                Button(T.manual) {
+                    Theme.Haptics.tap()
+                    onManual()
+                }
+                .font(Theme.Text.label)
+                .foregroundStyle(Theme.accent)
+                .frame(minHeight: 36)
+            }
 
             HStack(spacing: Theme.Space.s) {
                 Button(T.tourSkip) {

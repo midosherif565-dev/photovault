@@ -15,6 +15,7 @@ public protocol KeyStore: AnyObject {
 public enum KeyStoreError: Error, Equatable {
     case unexpectedStatus(Int32)
     case writeVerificationFailed
+    case accessControlUnavailable
 }
 
 public final class InMemoryKeyStore: KeyStore {
@@ -336,11 +337,10 @@ public final class KeychainBiometricKeyStore: BiometricKeyStore {
     public func saveBiometricKey(_ key: SymmetricKey) throws {
         let data = key.withUnsafeBytes { Data($0) }
         var attributes: [String: Any] = [kSecValueData as String: data]
-        if let control = accessControl {
-            attributes[kSecAttrAccessControl as String] = control
-        } else {
-            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        }
+        // Never fall back to no access control: that would store the key with
+        // no Face ID gate and still report success.
+        guard let control = accessControl else { throw KeyStoreError.accessControlUnavailable }
+        attributes[kSecAttrAccessControl as String] = control
         let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecSuccess { return }
         // An access control cannot be changed on an existing item: a slot

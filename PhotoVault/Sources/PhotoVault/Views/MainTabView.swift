@@ -36,8 +36,63 @@ struct MainTabView: View {
     @ObservedObject var model: AppModel
     @State private var tab: AppTab = .library
     @State private var showSettings = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        Group {
+            if sizeClass == .regular {
+                padBody
+            } else {
+                phoneBody
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(model: model)
+        }
+        .alert(T.errorTitle,
+               isPresented: Binding(get: { model.errorMessage != nil },
+                                    set: { if !$0 { model.errorMessage = nil } })) {
+            Button(T.ok) { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? T.unknownError)
+        }
+    }
+
+    /// iPad: the same three screens behind a sidebar, so albums and search sit
+    /// beside the library instead of replacing it. Nothing here changes what the
+    /// phone draws.
+    private var padBody: some View {
+        NavigationSplitView {
+            List(AppTab.allCases, selection: Binding(get: { tab },
+                                                     set: { if let chosen = $0 { tab = chosen } })) { item in
+                Label(item.title, systemImage: tab == item ? item.selectedSymbol : item.symbol)
+                    .tag(item)
+            }
+            .listStyle(.sidebar)
+            .navigationTitle(T.appName)
+        } detail: {
+            switch tab {
+            case .library:
+                NavigationStack { LibraryView(model: model, showSettings: $showSettings) }
+            case .albums:
+                NavigationStack { AlbumsView(model: model) }
+            case .search:
+                NavigationStack { SearchView(model: model) }
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .overlay(alignment: .bottom) {
+            if let progress = model.importProgress {
+                ImportToast(progress: progress,
+                            cancelling: model.cancelRequested,
+                            onCancel: { model.cancelImport() })
+                    .padding(.bottom, Theme.Space.m)
+            }
+        }
+    }
+
+    /// The phone layout, unchanged: three mounted stacks and a floating bar.
+    private var phoneBody: some View {
         ZStack(alignment: .bottom) {
             // No canvas here: RootView already draws VaultBackground, and an
             // opaque canvas on top of it hid the one designed background the app
@@ -92,16 +147,6 @@ struct MainTabView: View {
         .onChange(of: tab) { _, _ in
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
                                             to: nil, from: nil, for: nil)
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsView(model: model)
-        }
-        .alert(T.errorTitle,
-               isPresented: Binding(get: { model.errorMessage != nil },
-                                    set: { if !$0 { model.errorMessage = nil } })) {
-            Button(T.ok) { model.errorMessage = nil }
-        } message: {
-            Text(model.errorMessage ?? T.unknownError)
         }
         // The notice is drawn by each tab as a top inset inside its own
         // scroll view (see noticeInset). An overlay here sat on top of the

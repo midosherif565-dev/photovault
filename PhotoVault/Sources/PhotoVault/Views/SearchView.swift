@@ -10,6 +10,7 @@ struct SearchView: View {
     @State private var picks: [PhotosPickerItem] = []
 
     @ObservedObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var query = ""
     @State private var onlyFavorites = false
@@ -27,6 +28,8 @@ struct SearchView: View {
 
     private var tokens: [String] { SearchIndex.tokens(from: query) }
     private var narrowed: Bool { !tokens.isEmpty || onlyFavorites || onlyVideos }
+
+    private var isRegularWidth: Bool { sizeClass == .regular }
 
     var body: some View {
         // The grid has to be the scroll view's own child. It used to sit inside
@@ -53,7 +56,7 @@ struct SearchView: View {
                            title: T.noResultsTitle,
                            message: T.noResultsBody)
             } else {
-                LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
+                LazyVGrid(columns: ThumbnailGrid.columns(regular: isRegularWidth), spacing: ThumbnailGrid.gap) {
                     ForEach(results) { item in
                         Button {
                             Theme.Haptics.press()
@@ -195,9 +198,15 @@ struct SearchView: View {
     /// keystroke is thrown away instead of overwriting a newer one.
     private func rebuild() {
         let items = model.items
-        indexing = true
+        // An import adds to a list that is already indexed: only the new items
+        // are prepared, and the query that is on screen is re-applied to the
+        // merged index straight away.
+        let existing = entries
+        indexing = existing.isEmpty
         DispatchQueue.global(qos: .userInitiated).async {
-            let built = SearchIndex.build(from: items)
+            let built = existing.isEmpty
+                ? SearchIndex.build(from: items)
+                : SearchIndex.merge(existing: existing, with: items)
             DispatchQueue.main.async {
                 self.entries = built
                 self.indexing = false

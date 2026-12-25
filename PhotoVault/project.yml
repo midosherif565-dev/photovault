@@ -44,8 +44,8 @@ targets:
         MACH_O_TYPE: staticlib
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: YES
-        MARKETING_VERSION: "2.6"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "4.0"
+        CURRENT_PROJECT_VERSION: "30"
 
   PhotoVault:
     type: application
@@ -61,8 +61,8 @@ targets:
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations:
           - ar
-        CFBundleShortVersionString: "2.6"
-        CFBundleVersion: "15"
+        CFBundleShortVersionString: "4.0"
+        CFBundleVersion: "30"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -74,6 +74,26 @@ targets:
           خزنة الصور بتحفظ الصورة في مكتبتك لما تطلب تصديرها.
         NSFaceIDUsageDescription: >-
           Face ID بيفتح الخزنة من غير ما تكتب الباسكود.
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportsDocumentBrowser: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Photo or video
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.image
+              - public.movie
+          - CFBundleTypeName: Photo Vault encrypted archive
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.mohamed.photovault.vault-archive
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.mohamed.photovault.vault-archive
+            UTTypeDescription: Photo Vault encrypted archive
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - pvault
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mohamed.photovault

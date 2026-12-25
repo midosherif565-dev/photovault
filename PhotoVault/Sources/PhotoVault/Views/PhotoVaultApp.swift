@@ -45,6 +45,7 @@ struct RootView: View {
     @State private var isCaptured = UIScreen.main.isCaptured
     @State private var showReset = false
     @AppStorage("photovault.tour.seen") private var tourSeen = false
+    @State private var showManual = false
 
     var body: some View {
         ZStack {
@@ -59,6 +60,11 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
+            // A lock asked for from Control Center or Siri while the app was
+            // suspended is honoured the moment it comes back.
+            if phase == .active, LockBridge.consumeRequest() {
+                model.lockNow()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
             isCaptured = UIScreen.main.isCaptured
@@ -70,9 +76,23 @@ struct RootView: View {
             Theme.Haptics.prepare()
             await model.bootstrap()
         }
+        // Anything the system opens with us: a photo from Files, a film from
+        // AirDrop, or a `.pvault` from Mail.
+        .sheet(isPresented: $showManual) {
+            ManualView()
+        }
+        .onOpenURL { url in
+            Task { await model.handleIncoming(urls: [url]) }
+        }
+        .sheet(isPresented: Binding(get: { model.pendingArchiveURL != nil },
+                                    set: { if !$0 { model.clearPendingArchive() } })) {
+            if let url = model.pendingArchiveURL {
+                ImportArchiveView(model: model, initialURL: url)
+            }
+        }
         .fullScreenCover(isPresented: Binding(get: { model.lockState == .unlocked && !tourSeen },
                                              set: { if !$0 { tourSeen = true } })) {
-            TourView { tourSeen = true }
+            TourView(onFinish: { tourSeen = true }, onManual: { showManual = true })
         }
         .sheet(isPresented: Binding(get: { model.recoveryCode != nil },
                                     set: { if !$0 { model.dismissRecoveryCode() } })) {

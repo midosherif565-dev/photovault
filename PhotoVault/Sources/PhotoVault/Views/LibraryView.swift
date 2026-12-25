@@ -4,6 +4,7 @@ import VaultCore
 
 struct LibraryView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @Binding var showSettings: Bool
 
     @State private var picks: [PhotosPickerItem] = []
@@ -17,9 +18,14 @@ struct LibraryView: View {
     /// Where every visible cell sits, so a finger dragged across the grid can
     /// pick up the cells it passes without a gesture per cell.
     @State private var cellFrames: [UUID: CGRect] = [:]
+    /// The drag that selects ignores the cell it started on: the tap already
+    /// handled it, and touching it again deselected it at once.
+    @State private var dragSelectArmed = false
 
     private static let topID = "library-top"
     private static let gridSpace = "library-grid"
+
+    private var isRegularWidth: Bool { sizeClass == .regular }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -61,7 +67,22 @@ struct LibraryView: View {
                     }
                 }
                 .coordinateSpace(name: Self.gridSpace)
-                .onPreferenceChange(MonthAnchorKey.self) { anchors in
+                // The grid knows its own geometry, so the prefetch window is arithmetic
+        // on the scroll offset instead of a GeometryReader in every cell.
+        .onScrollGeometryChange(for: Range<Int>.self) { geometry in
+            let width = max(1, geometry.containerSize.width)
+            let side = (width - ThumbnailGrid.gap * 3) / 4 + ThumbnailGrid.gap
+            let firstRow = Int(max(0, geometry.contentOffset.y) / side)
+            let visibleRows = Int(geometry.containerSize.height / side) + 1
+            return (firstRow - 2 * visibleRows)..<(firstRow + 3 * visibleRows)
+        } action: { _, rows in
+            let perRow = ThumbnailGrid.columnCount(regular: isRegularWidth)
+            let lower = max(0, rows.lowerBound * perRow)
+            let upper = min(model.items.count, rows.upperBound * perRow)
+            guard lower < upper else { return }
+            model.thumbnails.prefetch(Array(model.items[lower..<upper].map(\.id)))
+        }
+        .onPreferenceChange(MonthAnchorKey.self) { anchors in
                     updateVisibleMonth(anchors)
                 }
                 .padding(.bottom, Theme.Space.bottomBarInset)
@@ -118,6 +139,14 @@ struct LibraryView: View {
             }
         }
         .animation(Theme.Motion.settle, value: selecting)
+        // Drag a photo, a film or a whole selection out of Files or Photos and
+        // drop it on the grid: the same import path, no share extension.
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !urls.isEmpty else { return false }
+            Theme.Haptics.success()
+            Task { await model.handleIncoming(urls: urls) }
+            return true
+        }
         .photosPicker(isPresented: $showPicker,
                       selection: $picks,
                       maxSelectionCount: 200,
@@ -169,7 +198,7 @@ struct LibraryView: View {
     // MARK: - Grid
 
     private func grid(for section: MonthSection) -> some View {
-        LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
+        LazyVGrid(columns: ThumbnailGrid.columns(regular: isRegularWidth), spacing: ThumbnailGrid.gap) {
             ForEach(section.items) { item in
                 Button {
                     tapped(item)
@@ -211,14 +240,21 @@ struct LibraryView: View {
         // Dragging across the grid picks up every cell the finger crosses. It
         // only ever acts in selection mode, so a scroll is untouched.
         .simultaneousGesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.gridSpace))
+            DragGesture(minimumDistance: 8, coordinateSpace: .named(Self.gridSpace))
                 .onChanged { value in
                     guard selecting else { return }
+                    if !dragSelectArmed {
+                        dragSelectArmed = true
+                        return
+                    }
                     guard let hit = cellFrames.first(where: { $0.value.contains(value.location) })?.key else { return }
                     if !selection.contains(hit) {
                         selection.insert(hit)
                         Theme.Haptics.selection()
                     }
+                }
+                .onEnded { _ in
+                    dragSelectArmed = false
                 }
         )
     }

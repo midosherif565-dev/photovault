@@ -124,13 +124,21 @@ final class AppModel: ObservableObject {
     /// until an export finishes, and cleared when the sheet closes, because the
     /// file in tmp is deleted with it.
     @Published var archiveURL: URL?
+    /// A `.pvault` handed to the app from Files, Mail or AirDrop.
+    @Published var pendingArchiveURL: URL?
     @Published var archiveWorking = false
+    @Published var archiveCancelRequested = false
+    @Published private(set) var archivePreview: (count: Int, bytes: Int) = (0, 0)
     /// Shown exactly once, at setup. Only the wrapped form is ever written.
     @Published var recoveryCode: String?
     @Published private(set) var recoveryIsSetUp = false
     @Published private(set) var smartAlbums: [SmartAlbum] = []
     @Published private(set) var duplicateGroups: [DuplicateGroup] = []
     @Published private(set) var duplicateScanning = false
+    @Published private(set) var vaultCheckRunning = false
+    @Published private(set) var resumingCount = 0
+    @Published private(set) var rehearsalRunning = false
+    @Published var rehearsalPassed: Bool?
     private var hasReconciled = false
     private var lastPurge: Date = .distantPast
 
@@ -150,6 +158,9 @@ final class AppModel: ObservableObject {
     }
 
     init() {
+        LockBridge.lock = { [weak self] in
+            self?.lockNow()
+        }
         let settings = VaultSettings()
         self.settings = settings
         let lock = LockController(store: KeychainPasscodeStore(), attempts: KeychainAttemptStore())
@@ -331,6 +342,20 @@ final class AppModel: ObservableObject {
                     let mediaFiles = (try? FileManager.default.contentsOfDirectory(atPath: paths.mediaDirectory.path).count) ?? 0
                     let hasIndex = FileManager.default.fileExists(atPath: paths.indexFile.path)
 
+                    // The slot file first when it exists: it is the newest
+                    // construction, and the envelope below is kept only as the
+                    // older copy on disk.
+                    let slotsURL = paths.root.appendingPathComponent(KeySlots.fileName, isDirectory: false)
+                    if let slots = try? KeySlotStore(fileURL: slotsURL).load(),
+                       let pepper = KeychainDeviceSecrets.pepper(),
+                       let slot = slots.slot(.passcode),
+                       let key = try? KeySlotsCrypto.unwrap(slot,
+                                                            secret: Data(passcode.utf8),
+                                                            pepper: pepper) {
+                        continuation.resume(returning: key)
+                        return
+                    }
+
                     // try?, not try: a throw here left the function before
                     // the staged envelope and the envelope on disk were ever
                     // tried, so a readable envelope could not open the vault.
@@ -415,6 +440,28 @@ final class AppModel: ObservableObject {
     }
 
     /// Everything that must stop the moment the vault closes.
+    /// Files left in the import folder that no queue entry points at are the
+    /// only ones that may go: everything else is waiting to be imported.
+    func sweepImportFolder() {
+        guard let paths, let queue = importQueue else { return }
+        let directory = AppModel.importFolder
+        let keep = Set(queue.remaining().map { ($0.sourcePath as NSString).lastPathComponent })
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory,
+                                                                  includingPropertiesForKeys: nil)) ?? []
+        for file in files where !keep.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: file)
+        }
+        _ = paths
+    }
+
+    static var importFolder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let url = base.appendingPathComponent("VaultImport", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
     func closeVault() {
         // Any open still running is now stale and must not publish.
         openGeneration += 1
@@ -443,7 +490,10 @@ final class AppModel: ObservableObject {
         reconcileNotice = nil
         let directory = FileManager.default.temporaryDirectory
         DispatchQueue.global(qos: .utility).async {
-            for name in ["VaultPlayback", "VaultImport"] {
+            // Only the playback copies. The import folder holds the files the
+            // queue is still going to import: deleting it on lock was deleting
+            // the resume.
+            for name in ["VaultPlayback"] {
                 try? FileManager.default.removeItem(at: directory.appendingPathComponent(name, isDirectory: true))
             }
         }
@@ -537,6 +587,13 @@ final class AppModel: ObservableObject {
             let key = try await resolveKey(passcode: passcode)
             let ticket = await beginOpen()
             await openVault(with: key, ticket: ticket)
+            // One way only, and only after the vault is open: the migration
+            // wraps the key that is already in hand.
+            await migrateKeySlotsIfNeeded(passcode: passcode)
+            // An import that was killed picks itself up here, without waiting
+            // for him to open the library.
+            sweepImportFolder()
+            Task { await self.resumeInterruptedImport() }
             await MainActor.run {
                 self.lockMessage = nil
                 self.lockState = self.lock.state
@@ -678,7 +735,14 @@ final class AppModel: ObservableObject {
             throw commit
         }
 
-        // 4. Promote, then drop the staged copy.
+        // 4. The slot file's passcode slot is now stale. Deleting it makes the
+        //    next unlock re-run the migration against the new passcode instead
+        //    of leaving a file that opens the old one.
+        if let paths = self.paths ?? (try? VaultPaths.applicationDefault()) {
+            try? FileManager.default.removeItem(at: paths.root.appendingPathComponent(KeySlots.fileName))
+        }
+
+        // 5. Promote, then drop the staged copy.
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 if let envelope = try? staged.loadEnvelope() {
@@ -1126,6 +1190,36 @@ final class AppModel: ObservableObject {
             self.importProgress = ImportProgress(done: 0, total: total)
         }
 
+        // A phone that is nearly full is told so before the first photo, not
+        // after the last one fails.
+        if let root = paths?.root {
+            do {
+                try ImportSpace.check(bytes: 0, at: root)
+            } catch {
+                await MainActor.run {
+                    self.isBusy = false
+                    self.importProgress = nil
+                    self.errorMessage = T.notEnoughSpace
+                }
+                return
+            }
+        }
+
+        // Stage the whole batch first: every file is copied into the import
+        // folder and written to the queue before the first one is encrypted, so
+        // a kill mid-batch resumes the batch and not only the file in hand.
+        var stagedEntries: [ImportQueueEntry] = []
+        for pick in picks {
+            if let request = try? await AppModel.makeRequest(from: pick) {
+                stagedEntries.append(ImportQueueEntry(sourcePath: request.sourceURL.path,
+                                                      kind: request.kind,
+                                                      originalFilename: request.originalFilename,
+                                                      libraryIdentifier: request.libraryIdentifier,
+                                                      isLivePhoto: request.isLivePhoto))
+            }
+        }
+        try? importQueue?.enqueue(stagedEntries)
+
         Self.savePendingImport(picks.compactMap(\.itemIdentifier), total: total)
         var failed = 0
         // An item the picker hands over but the app cannot read: a photo still
@@ -1137,8 +1231,20 @@ final class AppModel: ObservableObject {
         var livePhotos = 0
         var duplicates = 0
         var imported = 0
+        // Additions are held and handed to the grid in one go: one insert per
+        // photo makes the grid re-diff 200 times during a 200 photo import.
+        var buffered: [VaultItem] = []
+        var lastFlush = Date()
 
         let generation = await MainActor.run { self.openGeneration }
+        // The screen locking used to end a long import. This keeps the app
+        // alive while the batch runs and lets go when it is done.
+        let background = await MainActor.run { UIApplication.shared.beginBackgroundTask(withName: "vault-import") }
+        defer {
+            if background != .invalid {
+                Task { @MainActor in UIApplication.shared.endBackgroundTask(background) }
+            }
+        }
         var stoppedByLock = false
         for (position, pick) in picks.enumerated() {
             // Cancelling stops after the item in hand, so nothing is left half
@@ -1150,11 +1256,38 @@ final class AppModel: ObservableObject {
                 stoppedByLock = true
                 break
             }
+            // A hot phone slows the import down instead of letting iOS kill it.
+            while ProcessInfo.processInfo.thermalState == .critical {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if cancelRequested { break }
+            }
             do {
-                if let request = try await AppModel.makeRequest(from: pick) {
+                // The staged copy is the one that gets imported, so the queue
+                // and the file on disk are the same thing.
+                if let queued = stagedEntries.first(where: { $0.libraryIdentifier == pick.itemIdentifier }),
+                   FileManager.default.fileExists(atPath: queued.sourcePath) {
+                    let outcome = try await coordinator.importOne(queued.request)
+                    // The file goes only after the import succeeded and the
+                    // entry left the queue. Deleting it on a throw used to leave
+                    // an entry pointing at nothing.
+                    try? importQueue?.complete(queued.id)
+                    try? FileManager.default.removeItem(atPath: queued.sourcePath)
+                    stagedEntries.removeAll { $0.id == queued.id }
+                    if outcome.isDuplicate {
+                        duplicates += 1
+                    } else {
+                        imported += 1
+                        buffered.append(outcome.item)
+                    }
+                } else if let request = try await AppModel.makeRequest(from: pick) {
                     defer { try? FileManager.default.removeItem(at: request.sourceURL) }
                     let outcome = try await coordinator.importOne(request)
-                    if outcome.isDuplicate { duplicates += 1 } else { imported += 1 }
+                    if outcome.isDuplicate {
+                        duplicates += 1
+                    } else {
+                        imported += 1
+                        buffered.append(outcome.item)
+                    }
                     switch outcome.deletion {
                     case .failed: originalsKept += 1
                     case .skippedLivePhoto: livePhotos += 1
@@ -1165,6 +1298,12 @@ final class AppModel: ObservableObject {
                 }
             } catch {
                 failed += 1
+            }
+            if buffered.count >= 200 || Date().timeIntervalSince(lastFlush) >= 0.3 {
+                let flush = buffered
+                buffered = []
+                lastFlush = Date()
+                await MainActor.run { self.appendImported(flush) }
             }
             let progress = ImportProgress(done: position + 1, total: total)
             await MainActor.run { self.importProgress = progress }
@@ -1467,6 +1606,7 @@ extension AppModel {
         guard let store = store else { return }
         await MainActor.run {
             self.archiveWorking = true
+            self.archiveCancelRequested = false
             self.settingsResult = nil
         }
         let url = FileManager.default.temporaryDirectory
@@ -1475,7 +1615,10 @@ extension AppModel {
         let outcome: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    _ = try VaultArchive.export(store: store, password: password, to: url)
+                    _ = try VaultArchive.export(store: store,
+                                                password: password,
+                                                to: url,
+                                                shouldCancel: { self.archiveCancelRequested })
                     continuation.resume(returning: nil)
                 } catch {
                     continuation.resume(returning: error)
@@ -1518,8 +1661,20 @@ extension AppModel {
             self.archiveWorking = false
             switch outcome {
             case .success(let count):
+                // The restore wrote a new index.json. The store's map was built
+                // before it, so it is re-read before anything is published, and
+                // the count is checked rather than trusted.
+                do {
+                    try store?.reloadIndex()
+                } catch {
+                    return Self.message(for: error)
+                }
                 self.reload()
                 self.refreshRecoveryStatus()
+                let live = store?.items().count ?? 0
+                guard live == count else {
+                    return T.archiveMismatch(count, live)
+                }
                 self.settingsResult = T.archiveImported(count)
                 return nil
             case .failure(let error):
@@ -1659,6 +1814,229 @@ extension AppModel {
         album.apply(to: items)
     }
 
+    /// Walks every item, unwraps its key and authenticates it. Runs only when
+    /// asked: on a large vault it is minutes of I/O, and nothing about it is
+    /// safe to do at launch.
+    func checkVault() async {
+        guard let store else { return }
+        await MainActor.run { self.vaultCheckRunning = true }
+        let result: (ok: Int, bad: Int) = await withCheckedContinuation { (continuation: CheckedContinuation<(Int, Int), Never>) in
+            DispatchQueue.global(qos: .utility).async {
+                var ok = 0
+                var bad = 0
+                for item in store.items(includeDeleted: false) {
+                    do {
+                        try store.verifyItem(id: item.id)
+                        ok += 1
+                    } catch {
+                        bad += 1
+                    }
+                }
+                continuation.resume(returning: (ok, bad))
+            }
+        }
+        await MainActor.run {
+            self.vaultCheckRunning = false
+            self.settingsResult = result.bad == 0
+                ? T.vaultCheckClean(result.ok)
+                : T.vaultCheckFound(result.ok, result.bad)
+        }
+    }
+
+    // MARK: Import queue
+
+    private var importQueue: ImportQueue? {
+        guard let paths else { return nil }
+        return ImportQueue(fileURL: ImportQueue.defaultURL(paths: paths))
+    }
+
+    var resumingImportCount: Int { importQueue?.count ?? 0 }
+
+    /// Drains whatever the last run left queued. The importer's own duplicate
+    /// check makes a re-run of a file that did land a no-op, so the worst case
+    /// is a second look, never a second copy.
+    func resumeInterruptedImport() async {
+        guard let queue = importQueue, let coordinator else { return }
+        let pending = queue.remaining()
+        guard !pending.isEmpty else { return }
+        await MainActor.run { self.resumingCount = pending.count }
+        for entry in pending {
+            if Task.isCancelled { break }
+            do {
+                _ = try await coordinator.importOne(entry.request)
+                try? queue.complete(entry.id)
+            } catch {
+                try? queue.drop(entry.id)
+            }
+        }
+        await MainActor.run {
+            self.resumingCount = 0
+            self.reload()
+        }
+    }
+
+    // MARK: Restore rehearsal
+
+    func rehearseRestore() async {
+        await MainActor.run { self.rehearsalRunning = true }
+        let outcome: ArchiveRehearsal.Result? = await withCheckedContinuation { (continuation: CheckedContinuation<ArchiveRehearsal.Result?, Never>) in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: try? ArchiveRehearsal.run())
+            }
+        }
+        await MainActor.run {
+            self.rehearsalRunning = false
+            if let outcome {
+                self.rehearsalPassed = outcome.passed
+                self.settingsResult = outcome.passed
+                    ? T.rehearsalPassed(outcome.itemCount)
+                    : T.rehearsalFailed(outcome.failure ?? "")
+            } else {
+                self.settingsResult = T.rehearsalFailed("")
+            }
+        }
+    }
+
+    // MARK: Key slots
+
+    /// One-way migration from the single envelope to the four equal slots.
+    /// Runs after a successful unlock, once, and never touches a media file:
+    /// the key it wraps is the key already in hand. If the phone dies part way
+    /// through, the old envelope is still the way in and the next unlock
+    /// finishes the job.
+    func migrateKeySlotsIfNeeded(passcode: String) async {
+        guard let paths, let masterKey else { return }
+        let fileURL = paths.root.appendingPathComponent(KeySlots.fileName, isDirectory: false)
+        let store = KeySlotStore(fileURL: fileURL)
+        if (try? store.load()) != nil { return }
+        guard let pepper = KeychainDeviceSecrets.pepper(),
+              let deviceSecret = KeychainDeviceSecrets.deviceSecret() else { return }
+        let recoveryURL = paths.root.appendingPathComponent(RecoveryKeyFile.fileName, isDirectory: false)
+        let recovery = try? RecoveryKeyFile.load(from: recoveryURL)
+        let outcome: Error? = await withCheckedContinuation { (continuation: CheckedContinuation<Error?, Never>) in
+            DispatchQueue.global(qos: .utility).async {
+                do {
+                    _ = try store.migrate(dek: masterKey,
+                                          passcode: passcode,
+                                          recovery: recovery,
+                                          biometricSecret: KeychainDeviceSecrets.biometricSecret(),
+                                          deviceSecret: deviceSecret,
+                                          pepper: pepper)
+                    // The envelope stays. It is the copy on disk that a
+                    // reinstall can still read, and deleting it before the
+                    // unlock path knew about the slot file is exactly how a
+                    // vault loses its only key.
+                    continuation.resume(returning: nil)
+                } catch {
+                    continuation.resume(returning: error)
+                }
+            }
+        }
+        if outcome != nil { store.discardStaging() }
+    }
+
+    /// What the export is about to write, before it starts: a phone that is
+    /// nearly full should hear it here and not from a failed write.
+    func refreshArchivePreview() {
+        let live = items
+        let bytes = live.reduce(0) { $0 + $1.byteSize }
+        archivePreview = (live.count, bytes + live.count * 64)
+    }
+
+    func cancelArchiveExport() {
+        archiveCancelRequested = true
+    }
+
+    var activityEntries: [ActivityEntry] {
+        guard let paths else { return [] }
+        return ActivityLog(fileURL: ActivityLog.defaultURL(paths: paths)).entries()
+    }
+
+    func recordActivity(_ kind: ActivityEntry.Kind, count: Int = 0) {
+        guard let paths else { return }
+        ActivityLog(fileURL: ActivityLog.defaultURL(paths: paths)).record(kind, count: count)
+    }
+
+    func storageReport() -> StorageReport? {
+        guard let store else { return nil }
+        return try? StorageBreakdown.report(store: store)
+    }
+
+    // MARK: Files from outside the app
+
+    /// Open in, AirDrop, drag and drop: anything the system hands us arrives as
+    /// a file URL. A `.pvault` goes to the restore screen; a photo or a film is
+    /// imported exactly the way the picker imports one.
+    func handleIncoming(urls: [URL]) async {
+        guard !urls.isEmpty else { return }
+        var importedCount = 0
+        var refused = 0
+        for url in urls {
+            if url.pathExtension.lowercased() == "pvault" {
+                await MainActor.run { self.pendingArchiveURL = url }
+                continue
+            }
+            guard let coordinator else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            let type = UTType(filenameExtension: url.pathExtension.lowercased())
+            let kind: VaultMediaKind = (type?.conforms(to: .movie) ?? false) ? .video : .photo
+            do {
+                let outcome = try await coordinator.importOne(ImportRequest(sourceURL: url,
+                                                                           kind: kind,
+                                                                           originalFilename: url.lastPathComponent))
+                if !outcome.isDuplicate { importedCount += 1 }
+            } catch {
+                refused += 1
+            }
+            if scoped { url.stopAccessingSecurityScopedResource() }
+        }
+        await MainActor.run {
+            if importedCount > 0 { self.reload() }
+            if refused > 0 { self.errorMessage = T.incomingRefused }
+        }
+    }
+
+    func clearPendingArchive() {
+        pendingArchiveURL = nil
+    }
+
+    // MARK: Playback without a temp file
+
+    /// A film opens through the range reader when its file is chunked (version
+    /// 2, everything imported since the chunked format landed). A version 1 file
+    /// is one envelope and cannot be range read, so the caller falls back to the
+    /// old decrypt-to-temp path. The decision is made per file, by reading its
+    /// first byte, and it is the same answer every time for the same file.
+    func rangeReader(for item: VaultItem) -> VaultRangeReader? {
+        guard item.kind == .video, let store, let masterKey else { return nil }
+        let url = store.paths.mediaDirectory.appendingPathComponent(item.mediaFilename)
+        return try? VaultRangeReader(url: url, itemID: item.id, masterKey: masterKey)
+    }
+
+    /// nil means "play it the old way": a legacy file, or a file this reader
+    /// could not open.
+    func streamingAsset(for item: VaultItem) -> AVURLAsset? {
+        guard let reader = rangeReader(for: item) else { return nil }
+        return VaultPlaybackRegistry.shared.asset(for: item, reader: reader)
+    }
+
+    // MARK: Grid updates
+
+    /// One view update for a whole flush. The arrays are rebuilt from the
+    /// in-memory list, which is what keeps the grid from querying anything
+    /// while it scrolls.
+    func appendImported(_ newItems: [VaultItem]) {
+        guard !newItems.isEmpty else { return }
+        var all = items
+        all.append(contentsOf: newItems)
+        all.sort { $0.capturedAt > $1.capturedAt }
+        items = all
+        sections = AppModel.makeSections(all)
+        photoItems = all.filter { $0.kind == .photo }
+        videoItems = all.filter { $0.kind == .video }
+        favoriteItems = all.filter { $0.isFavorite }
+    }
+
     // MARK: Duplicates
 
     func clearDuplicateGroups() {
@@ -1692,8 +2070,10 @@ struct PickedFile: Transferable {
     }
 
     static func copyIn(_ source: URL) throws -> PickedFile {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VaultImport", isDirectory: true)
+        // Application Support, not tmp: the system may purge tmp while the
+        // app is not running, and these files are a queue waiting to be
+        // imported, not scratch.
+        let directory = AppModel.importFolder
         if !FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         }

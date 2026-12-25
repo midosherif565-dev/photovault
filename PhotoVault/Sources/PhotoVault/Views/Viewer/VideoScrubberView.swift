@@ -77,6 +77,12 @@ final class VideoScrubberView: UIView {
         thumb.layer.shadowOffset = CGSize(width: 0, height: 1)
         addSubview(thumb)
 
+        // VoiceOver: one adjustable element that says where the film is and
+        // moves five percent at a time, instead of a bare track.
+        isAccessibilityElement = true
+        accessibilityTraits = .adjustable
+        accessibilityLabel = T.scrubberLabel
+
         pan.addTarget(self, action: #selector(handlePan(_:)))
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
@@ -221,6 +227,11 @@ final class VideoScrubberView: UIView {
 
     // MARK: - Ticking
 
+    private func updateAccessibilityValue(_ seconds: Double) {
+        guard duration > 0 else { return }
+        accessibilityValue = Format.clock(seconds) + " " + T.ofTotal + " " + Format.clock(duration)
+    }
+
     private func tick(_ time: CMTime) {
         // While the finger is on the track the label belongs to the finger.
         guard !isScrubbing else { return }
@@ -234,6 +245,7 @@ final class VideoScrubberView: UIView {
         }
 
         let now = time.seconds
+        if !isScrubbing { updateAccessibilityValue(now) }
         guard now.isFinite, now >= 0 else { return }
         // One tick as each whole second passes, and none on a jump.
         let whole = Int(now)
@@ -315,6 +327,26 @@ final class VideoScrubberView: UIView {
         layoutProgress()
         commitSeek()
         reveal()
+    }
+
+    override func accessibilityIncrement() {
+        step(by: 0.05)
+    }
+
+    override func accessibilityDecrement() {
+        step(by: -0.05)
+    }
+
+    private func step(by fraction: Double) {
+        guard duration > 0 else { return }
+        let now = SharedVideoPlayer.shared.player.currentTime().seconds
+        guard now.isFinite else { return }
+        preview = min(max(now + duration * fraction, 0), duration)
+        elapsedLabel.text = Format.clock(preview)
+        layoutProgress()
+        commitSeek()
+        reveal()
+        accessibilityValue = Format.clock(preview) + " " + T.ofTotal + " " + Format.clock(duration)
     }
 
     private func progress(at x: CGFloat) -> CGFloat {

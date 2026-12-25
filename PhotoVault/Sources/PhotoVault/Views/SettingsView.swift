@@ -10,6 +10,9 @@ struct SettingsView: View {
     @State private var showImportArchive = false
     @State private var showProtection = false
     @State private var showDuplicates = false
+    @State private var showStorageBreakdown = false
+    @State private var showManual = false
+    @State private var showActivity = false
 
     private var autoLockTitle: String {
         switch Int(model.autoLockSeconds) {
@@ -42,6 +45,16 @@ struct SettingsView: View {
                         dismiss()
                     }
                     .padding(.top, Theme.Space.xs)
+                    ActionRow(symbol: "clock.arrow.circlepath", title: T.activityTitle) {
+                        showActivity = true
+                    }
+                    .background(VaultCardBackground())
+
+                    ActionRow(symbol: "book", title: T.manual) {
+                        showManual = true
+                    }
+                    .background(VaultCardBackground())
+
                     Text(T.settingsFooter)
                         .font(Theme.Text.caption)
                         .foregroundStyle(Theme.inkTertiary)
@@ -79,6 +92,15 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showDuplicates) {
                 NavigationStack { DuplicateReviewView(model: model) }
+            }
+            .sheet(isPresented: $showStorageBreakdown) {
+                NavigationStack { StorageBreakdownView(model: model) }
+            }
+            .sheet(isPresented: $showManual) {
+                ManualView()
+            }
+            .sheet(isPresented: $showActivity) {
+                NavigationStack { ActivityLogView(model: model) }
             }
             .onAppear { model.refreshRecoveryStatus() }
             .alert(T.errorTitle,
@@ -288,6 +310,20 @@ struct SettingsView: View {
                 StatRow(symbol: "internaldrive",
                         title: T.usedWithDeleted,
                         value: Format.bytes(model.storageBytes))
+                Hairline(inset: 54)
+                ActionRow(symbol: "chart.pie", title: T.storageTitle) {
+                    showStorageBreakdown = true
+                }
+                Hairline(inset: 54)
+                ActionRow(symbol: model.rehearsalRunning ? "hourglass" : "arrow.triangle.2.circlepath",
+                          title: model.rehearsalRunning ? T.archiveWorkingNow : T.rehearsal) {
+                    Task { await model.rehearseRestore() }
+                }
+                Hairline(inset: 54)
+                ActionRow(symbol: model.vaultCheckRunning ? "hourglass" : "checkmark.shield",
+                          title: model.vaultCheckRunning ? T.archiveWorkingNow : T.vaultCheck) {
+                    Task { await model.checkVault() }
+                }
             }
 
             Text(T.storageOnlyHere)

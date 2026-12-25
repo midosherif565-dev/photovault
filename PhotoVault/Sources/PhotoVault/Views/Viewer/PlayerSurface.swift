@@ -228,6 +228,25 @@ final class SharedVideoPlayer {
         return true
     }
 
+    /// The streaming path: the asset reads its own bytes through the vault's
+    /// range reader, so there is no temporary file and no full decrypt.
+    func play(asset: AVAsset, itemID: UUID) {
+        VideoAudio.activate()
+        if surface.player !== player { surface.player = player }
+        currentURL = nil
+        currentItemID = itemID
+        pendingResume = VideoResumeStore.position(for: itemID)
+        preparedItem = nil
+        let item = AVPlayerItem(asset: asset)
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        item.add(output)
+        videoOutput = output
+        observeStatus(of: item)
+        player.replaceCurrentItem(with: item)
+    }
+
     /// Build the next film's item without touching playback.
     @MainActor
     func prewarm(url: URL) async {

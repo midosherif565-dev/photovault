@@ -35,6 +35,23 @@ public struct VaultPaths {
         root.appendingPathComponent("Thumbs", isDirectory: true)
     }
 
+    /// Thumbnails are sharded two characters deep: a library of 30,000 items in
+    /// one flat folder makes every directory read and every backup slower, and
+    /// the shard is derivable from the file name so nothing has to be looked up.
+    public func thumbnailURL(for name: String) -> URL {
+        let shard = String(name.prefix(2))
+        return thumbnailDirectory
+            .appendingPathComponent(shard, isDirectory: true)
+            .appendingPathComponent(name, isDirectory: false)
+    }
+
+    /// Where a thumbnail written before the shards existed still lives. Read
+    /// after the sharded path misses, so an old vault opens without a migration
+    /// pass over tens of thousands of files.
+    public func legacyThumbnailURL(for name: String) -> URL {
+        thumbnailDirectory.appendingPathComponent(name, isDirectory: false)
+    }
+
     /// A copy of the wrapped master key beside the photos. The Keychain can be
     /// emptied while the app container survives (a reinstall, a restore to a new
     /// phone, a re-sign with a different team), and then every file is intact

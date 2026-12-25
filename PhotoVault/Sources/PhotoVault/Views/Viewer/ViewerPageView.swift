@@ -64,6 +64,8 @@ final class ViewerPageView: UIView, ViewerPage {
     /// The page became zoomed in, or came back to fit. The pager stops paging
     /// while the current page is zoomed.
     var onZoomStateChanged: ((ViewerPageView, Bool) -> Void)?
+    /// The film on this page could not be opened at all.
+    var onVideoFailed: ((ViewerPageView) -> Void)?
     /// A single tap on a photo page. Video play/pause is handled by the pager.
     var onSingleTap: ((ViewerPageView) -> Void)?
 
@@ -119,6 +121,7 @@ final class ViewerPageView: UIView, ViewerPage {
         failureLabel.numberOfLines = 0
         failureLabel.isHidden = true
         failureLabel.isUserInteractionEnabled = false
+        failureLabel.isAccessibilityElement = true
         zoomView.addSubview(failureLabel)
 
         indicator.contentMode = .scaleAspectFit
@@ -143,6 +146,7 @@ final class ViewerPageView: UIView, ViewerPage {
         config.baseForegroundColor = .white
         replayButton.configuration = config
         replayButton.isHidden = true
+        replayButton.accessibilityLabel = T.replayLabel
         replayButton.addTarget(self, action: #selector(replayTapped), for: .touchUpInside)
         addSubview(replayButton)
     }
@@ -279,6 +283,7 @@ final class ViewerPageView: UIView, ViewerPage {
     // MARK: - Content
 
     private func showPhoto(item: VaultItem, box: CGSize) {
+        accessibilityLabel = item.originalFilename
         if let decoded = ViewerImageStore.shared.cachedImage(for: item, box: box) {
             imageView.image = decoded
             return
@@ -303,6 +308,11 @@ final class ViewerPageView: UIView, ViewerPage {
     }
 
     private func showVideo(item: VaultItem, box: CGSize) {
+        accessibilityLabel = T.videoPageLabel
+        // A page that comes back for another film must not still offer the
+        // replay arrow of the one before it.
+        replayButton.isHidden = true
+        failureLabel.isHidden = true
         posterView.isHidden = false
         if let poster = ViewerPosterStore.shared.cachedPoster(for: item, box: box) {
             posterView.image = poster
@@ -331,13 +341,27 @@ final class ViewerPageView: UIView, ViewerPage {
         let token = generation
         let id = item.id
         // Decrypting the film to a file is disk I/O, so it never runs on main.
+        // Chunked files stream through the range reader; a version 1 file has
+        // to be decrypted to a temporary file first, exactly as before.
+        let asset = model.streamingAsset(for: item)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let url = model.playbackURL(for: item)
+            let url = asset == nil ? model.playbackURL(for: item) : nil
             DispatchQueue.main.async {
-                guard let self, let url,
-                      self.generation == token, self.item?.id == id else { return }
-                self.attachSurface()
-                SharedVideoPlayer.shared.play(url: url, itemID: id)
+                guard let self, self.generation == token, self.item?.id == id else { return }
+                if let asset {
+                    self.attachSurface()
+                    SharedVideoPlayer.shared.play(asset: asset, itemID: id)
+                } else if let url {
+                    self.attachSurface()
+                    SharedVideoPlayer.shared.play(url: url, itemID: id)
+                } else {
+                    // The bytes would not decrypt or the file is gone: say so
+                    // instead of leaving a poster that looks like a paused film.
+                    self.failureLabel.text = T.videoFailed
+                    self.failureLabel.isHidden = false
+                    self.surface.alpha = 0
+                    self.onVideoFailed?(self)
+                }
             }
         }
     }

@@ -13,6 +13,7 @@ enum AlbumFilter: Equatable {
 
 struct FilteredGridView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let filter: AlbumFilter
     let title: String
 
@@ -29,6 +30,8 @@ struct FilteredGridView: View {
         }
     }
 
+    private var isRegularWidth: Bool { sizeClass == .regular }
+
     var body: some View {
         ScrollView {
             if items.isEmpty {
@@ -36,7 +39,7 @@ struct FilteredGridView: View {
                            title: T.filteredEmptyTitle,
                            message: T.filteredEmptyBody)
             } else {
-                LazyVGrid(columns: ThumbnailGrid.columns, spacing: ThumbnailGrid.gap) {
+                LazyVGrid(columns: ThumbnailGrid.columns(regular: isRegularWidth), spacing: ThumbnailGrid.gap) {
                     ForEach(items) { item in
                         Button {
                             Theme.Haptics.press()

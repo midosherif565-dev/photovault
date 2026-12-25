@@ -28,6 +28,11 @@ public enum VaultFileError: Error, Equatable {
 public enum VaultFileFormat {
     public static let legacyVersion: UInt8 = 1
     public static let chunkedVersion: UInt8 = 2
+    /// 3 adds a terminator frame after the last chunk: without it a file cut on
+    /// a chunk boundary authenticates every chunk it still has and reads as a
+    /// shorter but valid file.
+    public static let terminatedVersion: UInt8 = 3
+    public static let terminatorMagic = Data("PVET".utf8)
     public static let defaultChunkSize = 1024 * 1024
     public static let noncePrefixLength = 12
     public static let contentKeyLength = 32
@@ -182,6 +187,26 @@ public final class ChunkedFileWriter {
         plaintextBytesWritten += chunk.count
     }
 
+    /// The last frame: magic, the plaintext length and the chunk count, sealed
+    /// with the next counter so it cannot be swapped with a chunk.
+    private func writeTerminator() throws {
+        var payload = VaultFileFormat.terminatorMagic
+        var total = UInt64(plaintextBytesWritten).bigEndian
+        withUnsafeBytes(of: &total) { payload.append(contentsOf: $0) }
+        var count = UInt32(counter).bigEndian
+        withUnsafeBytes(of: &count) { payload.append(contentsOf: $0) }
+        let nonce = try VaultFileFormat.nonce(prefix: noncePrefix, counter: counter)
+        let sealed = try AES.GCM.seal(payload,
+                                      using: contentKey,
+                                      nonce: nonce,
+                                      authenticating: VaultFileFormat.chunkAAD(itemID: itemID, counter: counter))
+        guard let combined = sealed.combined else { throw VaultFileError.corruptChunk }
+        var frame = VaultFileFormat.bigEndianBytes(UInt32(combined.count))
+        frame.append(combined)
+        handle.write(frame)
+        counter += 1
+    }
+
     public func finish() throws {
         guard !closed else { return }
         closed = true
@@ -212,6 +237,8 @@ public final class ChunkedFileReader {
     private let noncePrefix: Data
     private var counter: UInt64 = 0
     private var closed = false
+    private var fileVersion: UInt8 = VaultFileFormat.chunkedVersion
+    private var sawTerminator = false
     /// The most bytes the reader held at one moment: one ciphertext chunk and
     /// the plaintext it decoded to, never the file.
     public private(set) var peakBytesHeld = 0
@@ -224,9 +251,12 @@ public final class ChunkedFileReader {
         self.itemID = itemID
 
         let versionData = try VaultFileFormat.readExactly(handle, count: 1)
-        guard versionData.first == VaultFileFormat.chunkedVersion else {
+        guard let version = versionData.first,
+              version == VaultFileFormat.chunkedVersion
+                || version == VaultFileFormat.terminatedVersion else {
             throw VaultFileError.unsupportedVersion
         }
+        self.fileVersion = version
         let prefix = try VaultFileFormat.readExactly(handle, count: VaultFileFormat.noncePrefixLength)
         let lengthData = try VaultFileFormat.readExactly(handle, count: 2)
         let length = Int(lengthData[lengthData.startIndex]) << 8 | Int(lengthData[lengthData.startIndex + 1])
@@ -250,7 +280,13 @@ public final class ChunkedFileReader {
 
     /// nil means the file ended cleanly at a chunk boundary.
     public func nextChunk() throws -> Data? {
-        guard let lengthData = try VaultFileFormat.readUpTo(handle, count: 4) else { return nil }
+        guard let lengthData = try VaultFileFormat.readUpTo(handle, count: 4) else {
+            // A version 3 file has to have said it ended.
+            if fileVersion == VaultFileFormat.terminatedVersion && !sawTerminator {
+                throw VaultFileError.truncated
+            }
+            return nil
+        }
         let length = Int(VaultFileFormat.uint32(lengthData))
         guard length >= VaultFileFormat.tagLength + 1,
               length <= VaultFileFormat.defaultChunkSize * 4 else {
@@ -274,6 +310,13 @@ public final class ChunkedFileReader {
                                      authenticating: VaultFileFormat.chunkAAD(itemID: itemID, counter: counter))
         } catch {
             throw VaultFileError.corruptChunk
+        }
+        if fileVersion == VaultFileFormat.terminatedVersion,
+           plain.count == VaultFileFormat.terminatorMagic.count + 12,
+           plain.prefix(VaultFileFormat.terminatorMagic.count) == VaultFileFormat.terminatorMagic {
+            sawTerminator = true
+            counter += 1
+            return nil
         }
         counter += 1
         return plain

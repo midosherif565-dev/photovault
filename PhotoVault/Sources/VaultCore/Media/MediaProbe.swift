@@ -83,19 +83,51 @@ public enum MediaProbe {
         return exifDateFormatter.date(from: text)
     }
 
-    public static func thumbnailJPEG(from data: Data, maxPixelSize: Int = 500, quality: CGFloat = 0.8) -> Data? {
+    /// The grid cell is 290 pt at 3x, so 320 px covers it with margin and the
+    /// record stays around 12 KB. Quality 0.55 is the point where a 4 column
+    /// grid stops showing artefacts.
+    public static let thumbnailMaxPixel = 320
+    public static let thumbnailQuality: CGFloat = 0.55
+    /// A film poster is the same record, so it is made at the same size.
+    public static let posterMaxPixel = 320
+
+    public static func thumbnailJPEG(from data: Data,
+                                     maxPixelSize: Int = MediaProbe.thumbnailMaxPixel,
+                                     quality: CGFloat = MediaProbe.thumbnailQuality) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         return thumbnailJPEG(from: source, maxPixelSize: maxPixelSize, quality: quality)
     }
 
-    public static func thumbnailJPEG(fromURL url: URL, maxPixelSize: Int = 500, quality: CGFloat = 0.8) -> Data? {
+    public static func thumbnailJPEG(fromURL url: URL,
+                                     maxPixelSize: Int = MediaProbe.thumbnailMaxPixel,
+                                     quality: CGFloat = MediaProbe.thumbnailQuality) -> Data? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         return thumbnailJPEG(from: source, maxPixelSize: maxPixelSize, quality: quality)
     }
 
     private static func thumbnailJPEG(from source: CGImageSource, maxPixelSize: Int, quality: CGFloat) -> Data? {
-        guard let image = downsampledImage(from: source, maxPixelSize: maxPixelSize) else { return nil }
+        guard let image = thumbnailImage(from: source, maxPixelSize: maxPixelSize) else { return nil }
         return jpeg(from: image, quality: quality)
+    }
+
+    /// Camera HEICs already carry a thumbnail, and using it skips the full
+    /// 12 MP decode at import. ImageIO will not upscale it, so a thumbnail that
+    /// comes back too small is thrown away and the real downscale runs instead.
+    static func thumbnailImage(from source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        let base: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        var options = base
+        options[kCGImageSourceCreateThumbnailFromImageIfAbsent] = true
+        if let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+           CGImageGetWidth(image) >= maxPixelSize * 9 / 10 {
+            return image
+        }
+        options.removeValue(forKey: kCGImageSourceCreateThumbnailFromImageIfAbsent)
+        options[kCGImageSourceCreateThumbnailFromImageAlways] = true
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     /// Decodes at the size it will be shown, so a grid of tiles never expands a
@@ -133,7 +165,7 @@ public enum MediaProbe {
 
     /// A video's real capture date and a poster frame, so the grid shows when
     /// it was filmed instead of when it was imported, and is not blank.
-    public static func videoInfo(from url: URL, posterMaxPixelSize: Int = 600) -> VideoInfo {
+    public static func videoInfo(from url: URL, posterMaxPixelSize: Int = MediaProbe.posterMaxPixel) -> VideoInfo {
         let asset = AVURLAsset(url: url)
         var creationDate: Date?
         var width = 0

@@ -24,11 +24,16 @@ public enum VaultArchiveError: Error, Equatable {
     case entryHashMismatch(String)
     case destinationNotEmpty
     case ioFailure(String)
+    case invalidEntry
+    case duplicateEntry(UUID)
 }
 
 public struct ArchiveHeader: Equatable {
     public static let magic = Data([0x50, 0x56, 0x41, 0x52])   // "PVAR"
-    public static let currentVersion: UInt16 = 1
+    /// 1: entries then end of file. 2: entries then a terminator frame, so a
+    /// file cut on a frame boundary cannot pass as complete.
+    public static let legacyVersion: UInt16 = 1
+    public static let currentVersion: UInt16 = 2
     public static let kdfPBKDF2SHA256: UInt8 = 1
     public static let size = 64
     public static let saltLength = 16
@@ -79,7 +84,7 @@ public struct ArchiveHeader: Equatable {
         let bytes = [UInt8](data.prefix(ArchiveHeader.size))
         guard Data(bytes[0..<4]) == ArchiveHeader.magic else { throw VaultArchiveError.notAnArchive }
         let version = UInt16(bytes[4]) << 8 | UInt16(bytes[5])
-        guard version == ArchiveHeader.currentVersion else {
+        guard version == ArchiveHeader.legacyVersion || version == ArchiveHeader.currentVersion else {
             throw VaultArchiveError.unsupportedVersion(version)
         }
         let kdf = bytes[6]
@@ -88,7 +93,10 @@ public struct ArchiveHeader: Equatable {
         }
         let iterations = UInt32(bytes[7]) << 24 | UInt32(bytes[8]) << 16
             | UInt32(bytes[9]) << 8 | UInt32(bytes[10])
-        guard iterations >= 1 else { throw VaultArchiveError.badHeader }
+        // Bound attacker-controlled PBKDF2 work before deriving a key. The
+        // default is 600k; accepting UInt32.max here would let a crafted file
+        // pin the app for hours before authentication can even be checked.
+        guard (1...10_000_000).contains(iterations) else { throw VaultArchiveError.badHeader }
         let salt = Data(bytes[11..<(11 + ArchiveHeader.saltLength)])
         let nonce = Data(bytes[(11 + ArchiveHeader.saltLength)..<(11 + ArchiveHeader.saltLength + ArchiveHeader.nonceLength)])
         return ArchiveHeader(version: version, kdf: kdf, iterations: iterations, salt: salt, nonce: nonce)
@@ -159,6 +167,18 @@ public enum VaultArchive {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    public static func sha256Hex(fileAt url: URL) throws -> String {
+        let handle: FileHandle
+        do { handle = try FileHandle(forReadingFrom: url) }
+        catch { throw VaultArchiveError.ioFailure("could not read \(url.lastPathComponent)") }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let piece = try handle.read(upToCount: VaultArchive.chunkSize), !piece.isEmpty {
+            hasher.update(data: piece)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     static func randomBytes(_ count: Int) -> Data {
         var generator = SystemRandomNumberGenerator()
         var out = Data(capacity: count)
@@ -196,14 +216,18 @@ public final class VaultArchiveWriter {
     private var buffer = Data()
     private var chunkIndex: UInt32 = 0
     private var finished = false
+    private var hasFailed = false
 
     public private(set) var entryCount = 0
     public private(set) var plaintextBytes = 0
 
-    public init(url: URL, password: String, iterations: UInt32 = VaultArchive.defaultIterations) throws {
-        guard iterations >= 1 else { throw VaultArchiveError.badHeader }
+    public init(url: URL,
+                password: String,
+                iterations: UInt32 = VaultArchive.defaultIterations,
+                version: UInt16 = ArchiveHeader.currentVersion) throws {
+        guard (1...10_000_000).contains(iterations) else { throw VaultArchiveError.badHeader }
         self.url = url
-        let header = ArchiveHeader(iterations: iterations,
+        let header = ArchiveHeader(version: version, iterations: iterations,
                                    salt: VaultArchive.randomBytes(ArchiveHeader.saltLength),
                                    nonce: VaultArchive.randomBytes(ArchiveHeader.nonceLength))
         self.header = header
@@ -213,30 +237,97 @@ public final class VaultArchiveWriter {
         }
         do {
             self.handle = try FileHandle(forWritingTo: url)
+            try handle.seekToEnd()
         } catch {
+            try? FileManager.default.removeItem(at: url)
             throw VaultArchiveError.ioFailure("could not open the archive for writing")
         }
-        try handle.seekToEnd()
     }
 
     public func add(_ entry: ArchiveEntry, data: Data) throws {
-        guard !finished else { throw VaultArchiveError.ioFailure("the archive is already closed") }
-        guard data.count == entry.size else { throw VaultArchiveError.entryHashMismatch(entry.path) }
-        let line = try ArchiveEntry.encoder.encode(entry)
-        append(line)
-        append(Data([0x0A]))
-        append(data)
-        entryCount += 1
+        guard !finished, !hasFailed else { throw VaultArchiveError.ioFailure("the archive is not writable") }
+        guard data.count == entry.size,
+              VaultArchive.sha256Hex(data) == entry.sha256.lowercased() else {
+            hasFailed = true
+            throw VaultArchiveError.entryHashMismatch(entry.path)
+        }
+        do {
+            let line = try ArchiveEntry.encoder.encode(entry)
+            // Propagate every write/crypto failure. Silently dropping a failed
+            // chunk used to produce a truncated archive that looked successful.
+            try append(line)
+            try append(Data([0x0A]))
+            try append(data)
+            entryCount += 1
+        } catch {
+            hasFailed = true
+            throw error
+        }
+    }
+
+    /// Adds a file without loading it into memory. The manifest must precede
+    /// its payload, so the caller supplies a precomputed digest; this method
+    /// verifies that digest again while streaming the file into encrypted
+    /// archive chunks. A mismatch aborts the archive rather than publishing a
+    /// backup whose manifest lies about its contents.
+    public func add(_ entry: ArchiveEntry, fileURL: URL) throws {
+        guard !finished, !hasFailed else { throw VaultArchiveError.ioFailure("the archive is not writable") }
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            let size = (attributes[.size] as? NSNumber)?.intValue ?? -1
+            guard size == entry.size, size > 0 else {
+                throw VaultArchiveError.entryHashMismatch(entry.path)
+            }
+            let line = try ArchiveEntry.encoder.encode(entry)
+            try append(line)
+            try append(Data([0x0A]))
+
+            let input: FileHandle
+            do { input = try FileHandle(forReadingFrom: fileURL) }
+            catch { throw VaultArchiveError.ioFailure("could not read \(fileURL.lastPathComponent)") }
+            defer { try? input.close() }
+            var hasher = SHA256()
+            var bytesRead = 0
+            while let piece = try input.read(upToCount: VaultArchive.chunkSize), !piece.isEmpty {
+                bytesRead += piece.count
+                hasher.update(data: piece)
+                try append(piece)
+            }
+            let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            guard bytesRead == entry.size, digest == entry.sha256.lowercased() else {
+                throw VaultArchiveError.entryHashMismatch(entry.path)
+            }
+            entryCount += 1
+        } catch {
+            hasFailed = true
+            throw error
+        }
     }
 
     public func finish() throws {
         guard !finished else { return }
-        finished = true
-        if !buffer.isEmpty {
-            try sealChunk()
+        guard !hasFailed else {
+            cancel()
+            throw VaultArchiveError.ioFailure("the archive contains an incomplete entry")
         }
-        try? handle.synchronize()
-        try? handle.close()
+        do {
+            // The terminator is the last thing in the plaintext stream. A file
+            // that ends before it is a file that lost its tail.
+            if header.version >= ArchiveHeader.currentVersion {
+                var terminator = Data("{\"end\":true,\"entries\":".utf8)
+                terminator.append(Data("\(entryCount)}".utf8))
+                terminator.append(Data("}\n".utf8))
+                try append(terminator)
+            }
+            if !buffer.isEmpty { try sealChunk() }
+            try handle.synchronize()
+            try handle.close()
+            finished = true
+        } catch {
+            finished = true
+            try? handle.close()
+            throw VaultArchiveError.ioFailure("could not finish writing the archive")
+        }
     }
 
     public func cancel() {
@@ -245,11 +336,11 @@ public final class VaultArchiveWriter {
         try? FileManager.default.removeItem(at: url)
     }
 
-    private func append(_ data: Data) {
+    private func append(_ data: Data) throws {
         buffer.append(data)
         plaintextBytes += data.count
         while buffer.count >= VaultArchive.chunkSize {
-            try? sealChunk()
+            try sealChunk()
         }
     }
 
@@ -270,7 +361,11 @@ public final class VaultArchiveWriter {
         frame.append(UInt8((length >> 8) & 0xFF))
         frame.append(UInt8(length & 0xFF))
         frame.append(combined)
-        handle.write(frame)
+        do {
+            try handle.write(contentsOf: frame)
+        } catch {
+            throw VaultArchiveError.ioFailure("could not write an encrypted archive chunk")
+        }
         chunkIndex += 1
     }
 }
@@ -284,6 +379,7 @@ public final class VaultArchiveReader {
     private var chunkIndex: UInt32 = 0
     private var plaintext = Data()
     private var offset = 0
+    private var sawTerminator = false
 
     public init(url: URL, password: String) throws {
         guard let handle = FileHandle(forReadingAtPath: url.path) else {
@@ -304,8 +400,12 @@ public final class VaultArchiveReader {
         while true {
             if offset >= plaintext.count {
                 guard try loadNextChunk() else {
-                    if line.isEmpty { return nil }
-                    throw VaultArchiveError.truncated
+                    if !line.isEmpty { throw VaultArchiveError.truncated }
+                    // A version 2 archive has to have said it ended.
+                    if header.version >= ArchiveHeader.currentVersion && !sawTerminator {
+                        throw VaultArchiveError.truncated
+                    }
+                    return nil
                 }
             }
             let byte = plaintext[plaintext.startIndex + offset]
@@ -315,6 +415,10 @@ public final class VaultArchiveReader {
             if line.count > 64 * 1024 { throw VaultArchiveError.badHeader }
         }
         if line.isEmpty { return nil }
+        if let text = String(data: line, encoding: .utf8), text.contains("\"end\":true") {
+            sawTerminator = true
+            return nil
+        }
         do {
             return try ArchiveEntry.decoder.decode(ArchiveEntry.self, from: line)
         } catch {
@@ -331,13 +435,20 @@ public final class VaultArchiveReader {
         var collected = Data()
         var written: FileHandle?
         if let destination {
-            FileManager.default.createFile(atPath: destination.path, contents: nil)
+            guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+                throw VaultArchiveError.ioFailure("could not create \(destination.lastPathComponent)")
+            }
+            VaultFileProtection.apply(to: destination)
             guard let handle = try? FileHandle(forWritingTo: destination) else {
                 throw VaultArchiveError.ioFailure("could not write \(destination.lastPathComponent)")
             }
             written = handle
         }
-        defer { try? written?.close() }
+        var completed = false
+        defer {
+            try? written?.close()
+            if !completed, let destination { try? FileManager.default.removeItem(at: destination) }
+        }
 
         var remaining = entry.size
         while remaining > 0 {
@@ -350,7 +461,7 @@ public final class VaultArchiveReader {
             remaining -= take
             hasher.update(data: slice)
             if let written {
-                written.write(slice)
+                try written.write(contentsOf: slice)
             } else {
                 collected.append(slice)
             }
@@ -359,6 +470,7 @@ public final class VaultArchiveReader {
         guard digest == entry.sha256.lowercased() else {
             throw VaultArchiveError.entryHashMismatch(entry.path)
         }
+        completed = true
         return collected
     }
 
@@ -416,16 +528,31 @@ extension VaultArchive {
                               password: String,
                               to url: URL,
                               iterations: UInt32 = VaultArchive.defaultIterations,
+                              shouldCancel: () -> Bool = { false },
                               progress: ((Int, Int) -> Void)? = nil) throws -> Int {
         let items = store.items(includeDeleted: false)
         let writer = try VaultArchiveWriter(url: url, password: password, iterations: iterations)
         do {
             for (index, item) in items.enumerated() {
-                let plain = try store.readMedia(id: item.id)
+                // A cancelled export removes the half written file instead of
+                // leaving a backup that is missing its last films.
+                if shouldCancel() {
+                    writer.cancel()
+                    throw VaultArchiveError.ioFailure("cancelled")
+                }
+                // Decrypt to a protected temporary file, hash it in bounded
+                // chunks, then stream it into the archive. This keeps export
+                // memory independent of the size of a 4K video or long clip.
+                let plainURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("PhotoVault-archive-\(UUID().uuidString).tmp")
+                defer { try? FileManager.default.removeItem(at: plainURL) }
+                try store.exportMedia(id: item.id, to: plainURL)
+                let attributes = try FileManager.default.attributesOfItem(atPath: plainURL.path)
+                let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
                 let entry = ArchiveEntry(id: item.id,
                                          path: item.mediaFilename,
-                                         size: plain.count,
-                                         sha256: sha256Hex(plain),
+                                         size: size,
+                                         sha256: try sha256Hex(fileAt: plainURL),
                                          capturedAt: item.capturedAt,
                                          importedAt: item.importedAt,
                                          mediaType: item.kind.rawValue,
@@ -434,7 +561,7 @@ extension VaultArchive {
                                          originalFilename: item.originalFilename,
                                          pixelWidth: item.pixelWidth,
                                          pixelHeight: item.pixelHeight)
-                try writer.add(entry, data: plain)
+                try writer.add(entry, fileURL: plainURL)
                 progress?(index + 1, items.count)
             }
             try writer.finish()
@@ -456,41 +583,56 @@ extension VaultArchive {
         try paths.prepare()
         let existing = (try? FileManager.default.contentsOfDirectory(atPath: paths.mediaDirectory.path)) ?? []
         guard existing.isEmpty,
-              !FileManager.default.fileExists(atPath: paths.indexFile.path) else {
+              !FileManager.default.fileExists(atPath: paths.indexFile.path),
+              !FileManager.default.fileExists(atPath: paths.indexFile.appendingPathExtension("bak").path) else {
             throw VaultArchiveError.destinationNotEmpty
         }
 
         let staging = paths.root.appendingPathComponent("import-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        VaultFileProtection.applyToDirectory(staging)
         defer { try? FileManager.default.removeItem(at: staging) }
 
         let reader = try VaultArchiveReader(url: url, password: password)
         var staged: [(ArchiveEntry, URL)] = []
+        var seenIDs = Set<UUID>()
         while let entry = try reader.nextEntry() {
-            let name = (entry.path as NSString).lastPathComponent
-            guard !name.isEmpty, !name.contains("/") else { throw VaultArchiveError.badHeader }
+            let expectedName = "\(entry.id.uuidString).bin"
+            guard entry.path == expectedName, entry.size > 0, entry.pixelWidth >= 0,
+                  entry.pixelHeight >= 0, entry.sha256.count == 64,
+                  entry.sha256.allSatisfy({ $0.isHexDigit }),
+                  VaultMediaKind(rawValue: entry.mediaType) != nil else {
+                throw VaultArchiveError.invalidEntry
+            }
+            guard seenIDs.insert(entry.id).inserted else {
+                throw VaultArchiveError.duplicateEntry(entry.id)
+            }
+            let name = expectedName
             let destination = staging.appendingPathComponent(name)
             try reader.readBody(of: entry, to: destination)
             staged.append((entry, destination))
         }
         guard !staged.isEmpty else { throw VaultArchiveError.truncated }
 
-        // The staged bytes are plaintext: they are encrypted again here with the
-        // key of the vault they are arriving in, keeping the original id so the
-        // library looks the same as the one that left.
-        let index = try VaultIndex(fileURL: paths.indexFile, key: masterKey)
+        // Build the complete encrypted payload and index inside the staging
+        // directory first. The live vault is not touched until every entry has
+        // passed authentication, hashing, encryption and index persistence.
+        let encryptedDirectory = staging.appendingPathComponent("Encrypted", isDirectory: true)
+        try FileManager.default.createDirectory(at: encryptedDirectory, withIntermediateDirectories: true)
+        VaultFileProtection.applyToDirectory(encryptedDirectory)
+        let stagedIndexURL = staging.appendingPathComponent("index.json")
+        let stagedIndex = try VaultIndex(fileURL: stagedIndexURL, key: masterKey)
         do {
             for (entry, file) in staged {
-                let mediaFilename = entry.id.uuidString + ".bin"
-                let target = paths.mediaDirectory.appendingPathComponent(mediaFilename)
-                try? FileManager.default.removeItem(at: target)
+                let mediaFilename = "\(entry.id.uuidString).bin"
+                let target = encryptedDirectory.appendingPathComponent(mediaFilename)
                 let input = try FileHandle(forReadingFrom: file)
                 let writer = try ChunkedFileWriter(url: target, itemID: entry.id, masterKey: masterKey)
                 do {
                     while let piece = try input.read(upToCount: 1024 * 1024), !piece.isEmpty {
                         try writer.append(piece)
                     }
-                    try? input.close()
+                    try input.close()
                     try writer.finish()
                 } catch {
                     writer.cancel()
@@ -510,13 +652,41 @@ extension VaultArchive {
                                      mediaFilename: mediaFilename,
                                      thumbFilename: nil,
                                      sourceIdentifier: nil)
-                try index.add(item)
+                try stagedIndex.add(item)
             }
+            try stagedIndex.compact()
+            stagedIndex.close()
         } catch {
-            index.close()
+            stagedIndex.close()
             throw error
         }
-        index.close()
+
+        // Commit encrypted media first and the index last. A crash before the
+        // index rename leaves only recoverable orphans; an index is never
+        // visible while one of its referenced media files is still missing.
+        var committedMedia: [URL] = []
+        let encryptedFiles = try FileManager.default.contentsOfDirectory(
+            at: encryptedDirectory, includingPropertiesForKeys: nil)
+        do {
+            for source in encryptedFiles {
+                let destination = paths.mediaDirectory.appendingPathComponent(source.lastPathComponent)
+                try FileManager.default.moveItem(at: source, to: destination)
+                VaultFileProtection.apply(to: destination)
+                committedMedia.append(destination)
+            }
+            let stagedBackup = stagedIndexURL.appendingPathExtension("bak")
+            if FileManager.default.fileExists(atPath: stagedBackup.path) {
+                try FileManager.default.moveItem(at: stagedBackup,
+                    to: paths.indexFile.appendingPathExtension("bak"))
+            }
+            try FileManager.default.moveItem(at: stagedIndexURL, to: paths.indexFile)
+            VaultFileProtection.apply(to: paths.indexFile)
+        } catch {
+            for url in committedMedia { try? FileManager.default.removeItem(at: url) }
+            try? FileManager.default.removeItem(at: paths.indexFile)
+            try? FileManager.default.removeItem(at: paths.indexFile.appendingPathExtension("bak"))
+            throw VaultArchiveError.ioFailure("could not commit the restored vault")
+        }
         return staged.count
     }
 }

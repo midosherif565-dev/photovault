@@ -33,7 +33,45 @@ enum T {
     static let haptics = "اهتزاز عند اللمس"
     // MARK: - Archive and recovery
 
+    static let activityTitle = "سجل الخزنة"
+    static let activityImport = "استيراد"
+    static let activityExport = "تصدير أرشيف"
+    static let activityRestore = "استرجاع"
+    static let activityCheck = "فحص"
+    static let activityLock = "قفل"
+    static let activityEmpty = "لسه مفيش حاجة متسجلة."
+    static let archivePreviewTitle = "اللي هيتصدّر"
+    static let archiveCancel = "إلغاء التصدير"
+    static func archivePreviewLine(_ count: Int, _ bytes: String) -> String { "\(count) عنصر · حوالي \(bytes)" }
+    static let rehearsal = "جرّب الاسترجاع"
+    static func rehearsalPassed(_ count: Int) -> String { "الاسترجاع اشتغل: \(count) عناصر رجعت بنفس البايتات." }
+    static func rehearsalFailed(_ name: String) -> String { "الاسترجاع ما نجحش\(name.isEmpty ? "" : " على \(name)")." }
+    static let resumingImport = "بيكمّل استيراد وقف"
+    static let vaultCheck = "افحص الخزنة"
+    static func vaultCheckClean(_ count: Int) -> String { "كل حاجة سليمة: \(count) ملف اتفتح واتأكد." }
+    static func vaultCheckFound(_ ok: Int, _ bad: Int) -> String { "\(ok) سليم، و\(bad) مش مقروء. الملفات دي موجودة بس مفتاحها مش بيفتحها." }
+    static let manualTitle = "الدليل"
+    static let manual = "الدليل"
+    static let manualHint = "كل حاجة في التطبيق، صفحة صفحة."
+    static let scrubberLabel = "شريط التقدم"
+    static let ofTotal = "من"
+    static let replayLabel = "شغّل الفيلم تاني"
+    static let videoPageLabel = "فيديو. اضغط مرة تشغّل أو توقف، ومرتين يمين أو شمال تقدّم أو ترجّع ١٠ ثواني."
+    static let incomingRefused = "في ملفات مش اتقبلت. الملف لازم يكون صورة أو فيديو يقدر الجهاز يقراه."
+    static let storageTitle = "المساحة"
+    static let storageTotal = "على الديسك"
+    static let storagePlain = "حجم الصور الأصلية"
+    static let storageOverhead = "تكلفة التشفير"
+    static let storageThumbs = "الصور المصغرة"
+    static let storageIndex = "الفهرس"
+    static let storageByKind = "بالنوع"
+    static let storageByMonth = "بالشهر"
+    static let storageLargest = "أكبر العناصر"
+    static let storageOverheadNote = "التشفير بيضيف تاج ١٦ بايت لكل ميجا، ومفتاح صغير لكل ملف. الأرقام دي من الملفات نفسها."
+    static let lockIntentTitle = "اقفل الخزنة"
+    static let notEnoughSpace = "مساحة الموبايل مش كفاية للاستيراد. الخزنة بتحتاج مساحة النسخة المشفرة جنب الأصل، وبتسيب ٥٠٠ ميجا لنظام التشغيل. فضّي شوية وجرّب تاني."
     static let videoFailed = "الفيلم ده مش بيتفتح على الجهاز. الملف موجود، بس مش قادر يتشغّل."
+    static func archiveMismatch(_ expected: Int, _ found: Int) -> String { "الأرشيف فيه \(expected) عنصر، والمكتبة فيها \(found) بعد الاسترجاع. مفيش حاجة اتبعتت كنجاح." }
     static let archiveSection = "النسخة الاحتياطية"
     static let exportArchive = "تصدير أرشيف مشفّر"
     static let importArchive = "استيراد أرشيف مشفّر"
@@ -56,6 +94,10 @@ enum T {
     static let recoverySection = "كود الاستعادة"
     static let recoveryTitle = "كود الاستعادة"
     static let recoveryShowOnce = "الكود ده بيظهر مرة واحدة بس، وهو الطريقة الوحيدة ترجع بيها لو نسيت الباسكود. اكتبه على ورق أو في مكان مش على الموبايل."
+    static func recoveryGateTitle(_ groups: [String]) -> String { "اكتب المجموعتين " + groups.joined(separator: " و ") + " من الكود فوق" }
+    static func recoveryGatePlaceholder(_ group: String) -> String { "المجموعة " + group }
+    static let recoveryLater = "بعدين"
+    static let recoveryLeaveTitle = "تخرج من غير ما تكتب الكود؟"
     static let recoveryGateTitle = "اكتب المجموعتين دول للتأكيد"
     static let recoveryGateWrong = "المجموعتين مش مطابقين. بص على الكود تاني."
     static let recoveryForgot = "نسيت الباسكود؟"

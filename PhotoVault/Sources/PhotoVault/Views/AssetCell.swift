@@ -8,7 +8,16 @@ import VaultCore
 /// ever drawn.
 enum ThumbnailGrid {
     static let gap: CGFloat = Theme.Space.gridGap
-    static let columns = Array(repeating: GridItem(.flexible(), spacing: gap), count: 4)
+
+    /// Four across on a phone, six on an iPad in full width. The phone layout
+    /// is untouched: the compact answer is the same four it has always been.
+    static func columnCount(regular: Bool) -> Int { regular ? 6 : 4 }
+
+    static func columns(regular: Bool) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: gap), count: columnCount(regular: regular))
+    }
+
+    static let columns = columns(regular: false)
 }
 
 /// One tile in the grid. Square, nearly touching its neighbours, with the

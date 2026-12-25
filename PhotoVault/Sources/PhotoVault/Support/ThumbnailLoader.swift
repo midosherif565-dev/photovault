@@ -16,6 +16,9 @@ final class ThumbnailLoader {
 
     private let cache = NSCache<NSString, UIImage>()
     private let queue: OperationQueue
+    /// Prefetch runs behind the cells that are on screen: the same cache and
+    /// the same in-flight map, a lower queue.
+    private let prefetchQueue: OperationQueue
     private var waiters: [UUID: [(UIImage?) -> Void]] = [:]
     private let mutex = NSLock()
 
@@ -29,6 +32,28 @@ final class ThumbnailLoader {
         queue.qualityOfService = .userInitiated
         queue.name = "com.mohamed.photovault.thumbnails"
         self.queue = queue
+        let prefetch = OperationQueue()
+        prefetch.maxConcurrentOperationCount = 2
+        prefetch.qualityOfService = .utility
+        prefetch.name = "com.mohamed.photovault.thumbnails.prefetch"
+        self.prefetchQueue = prefetch
+    }
+
+    /// The window the grid is about to show. Requests share the single-flight
+    /// map, so a cell that arrives while its prefetch is running waits on the
+    /// same decode instead of starting a second one.
+    func prefetch(_ ids: [UUID]) {
+        let missing = ids.filter { cached($0) == nil }
+        guard !missing.isEmpty else { return }
+        for id in missing {
+            prefetchQueue.addOperation { [weak self] in
+                self?.load(id) { _ in }
+            }
+        }
+    }
+
+    func cancelPrefetch() {
+        prefetchQueue.cancelAllOperations()
     }
 
     func cached(_ id: UUID) -> UIImage? {

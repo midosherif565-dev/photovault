@@ -123,6 +123,10 @@ public final class ImportCoordinator {
             }
         }
 
+        // Refused before a byte is written when the copy cannot fit, and the
+        // error carries both numbers so the screen can say them.
+        try ImportSpace.check(bytes: ImportSpace.size(of: request.sourceURL), at: store.paths.root)
+
         let item = try store.importFile(at: request.sourceURL,
                                         kind: request.kind,
                                         originalFilename: request.originalFilename,

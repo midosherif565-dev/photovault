@@ -12,6 +12,7 @@ public final class VaultStore {
 
     public enum StoreError: Error, Equatable {
         case emptyMedia
+    case incompleteSource(expected: Int, written: Int)
         case itemNotFound
         case mediaFileMissing
         case notInRecentlyDeleted
@@ -23,7 +24,7 @@ public final class VaultStore {
     }
 
     public let paths: VaultPaths
-    public let index: VaultIndex
+    public private(set) var index: VaultIndex
 
     private let cipher: VaultCipher
     private let key: SymmetricKey
@@ -91,6 +92,13 @@ public final class VaultStore {
             }
             try writer.finish()
             peakChunkBytes = max(peakChunkBytes, writer.peakBytesHeld)
+            // A read that ended early (a file pulled out of iCloud, a cut) used
+            // to write a shorter but perfectly authenticated file, and the
+            // original could then be deleted. The count is the proof.
+            guard writer.plaintextBytesWritten == byteSize else {
+                throw StoreError.incompleteSource(expected: byteSize,
+                                                  written: writer.plaintextBytesWritten)
+            }
         } catch {
             writer.cancel()
             try? fileManager.removeItem(at: mediaURL)
@@ -100,8 +108,9 @@ public final class VaultStore {
         var thumbFilename: String?
         if let thumbnail = thumbnail, !thumbnail.isEmpty {
             let name = identifier.uuidString + ".thumb"
-            let thumbURL = paths.thumbnailDirectory.appendingPathComponent(name, isDirectory: false)
+            let thumbURL = paths.thumbnailURL(for: name)
             do {
+                try VaultFileProtection.ensureDirectory(thumbURL.deletingLastPathComponent())
                 let thumbWriter = try ChunkedFileWriter(url: thumbURL, itemID: identifier, masterKey: key)
                 try thumbWriter.append(thumbnail)
                 try thumbWriter.finish()
@@ -174,8 +183,9 @@ public final class VaultStore {
         var thumbFilename: String?
         if let thumbnail = thumbnail, !thumbnail.isEmpty {
             let name = identifier.uuidString + ".thumb"
-            let thumbURL = paths.thumbnailDirectory.appendingPathComponent(name, isDirectory: false)
+            let thumbURL = paths.thumbnailURL(for: name)
             do {
+                try VaultFileProtection.ensureDirectory(thumbURL.deletingLastPathComponent())
                 let thumbWriter = try ChunkedFileWriter(url: thumbURL, itemID: identifier, masterKey: key)
                 try thumbWriter.append(thumbnail)
                 try thumbWriter.finish()
@@ -300,8 +310,12 @@ public final class VaultStore {
         try ensureOpen()
         guard let item = item(withID: id) else { throw StoreError.itemNotFound }
         guard let name = item.thumbFilename else { return nil }
-        let url = paths.thumbnailDirectory.appendingPathComponent(name, isDirectory: false)
-        guard fileManager.fileExists(atPath: url.path) else { return nil }
+        var url = paths.thumbnailURL(for: name)
+        if !fileManager.fileExists(atPath: url.path) {
+            // A thumbnail written before the shards existed.
+            url = paths.legacyThumbnailURL(for: name)
+            guard fileManager.fileExists(atPath: url.path) else { return nil }
+        }
         var output = Data()
         try streamPlaintext(of: item, at: url) { chunk in output.append(chunk) }
         return output
@@ -342,7 +356,10 @@ public final class VaultStore {
         } catch {
             throw StoreError.verificationFailed
         }
-        guard total > 0 else { throw StoreError.verificationFailed }
+        // Not "more than nothing": exactly the length that was recorded at
+        // import. A file cut on a chunk boundary authenticates every chunk it
+        // still has, so length is the only thing that catches it.
+        guard total == item.byteSize else { throw StoreError.verificationFailed }
     }
 
     /// Writes a decrypted copy into the temporary directory for the video
@@ -577,6 +594,20 @@ public final class VaultStore {
     /// Refuses a read once the store is closed. The thumbnail provider and the
     /// viewer kept reading a closed store, and a read that reopened the journal
     /// behind a closed handle is how a write got lost.
+    /// Re-reads index.json from disk.
+    ///
+    /// A restore replaces the index file behind this store's back. The store's
+    /// map is then stale, and a stale map is how a restore says "restored 400"
+    /// and shows an empty library, and how the next compaction rewrites
+    /// index.json from that map and orphans every restored file.
+    public func reloadIndex() throws {
+        try ensureOpen()
+        try withIndexLock {
+            index.close()
+            index = try VaultIndex(fileURL: paths.indexFile, key: key)
+        }
+    }
+
     private func ensureOpen() throws {
         try withIndexLock {
             guard !isClosed else { throw StoreError.closed }
