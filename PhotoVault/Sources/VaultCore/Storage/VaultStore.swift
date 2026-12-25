@@ -215,6 +215,41 @@ public final class VaultStore {
     /// deleted is still in Recently Deleted for thirty days, and treating that
     /// record as a duplicate made a re-import of the same photo look like a
     /// no-op while it stayed hidden.
+    // MARK: - Recovery
+
+    /// Rebuilds the map from the encrypted files themselves.
+    ///
+    /// The item id is the file name and the per-file AAD is that same id, so a
+    /// file can be opened given its name. A lost or damaged journal therefore
+    /// costs the capture dates and the original names, not the photos: without
+    /// this the only offer was "erase the vault".
+    @discardableResult
+    public func recoverIndexFromMedia() throws -> Int {
+        let names = (try? fileManager.contentsOfDirectory(atPath: paths.mediaDirectory.path)) ?? []
+        var recovered = 0
+        for name in names.sorted() where name.hasSuffix(".bin") {
+            guard let id = UUID(uuidString: String(name.dropLast(4))) else { continue }
+            if index.item(withID: id) != nil { continue }
+            let url = paths.mediaDirectory.appendingPathComponent(name)
+            guard let reader = try? ChunkedFileReader(url: url, itemID: id, masterKey: key),
+                  let first = try? reader.nextChunk(),
+                  !first.isEmpty else { continue }
+            let kind: VaultMediaKind = MediaProbe.imageInfo(from: first) != nil ? .photo : .video
+            let captured = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? now()
+            let size = ((try? fileManager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
+            let item = VaultItem(id: id,
+                                 kind: kind,
+                                 capturedAt: captured,
+                                 importedAt: now(),
+                                 originalFilename: "recovered-\(id.uuidString)",
+                                 byteSize: size,
+                                 mediaFilename: name)
+            if (try? index.add(item)) != nil { recovered += 1 }
+        }
+        return recovered
+    }
+
     public func existingItem(sourceIdentifier: String) -> VaultItem? {
         withIndexLock {
             index.allItems.first { $0.sourceIdentifier == sourceIdentifier && $0.deletedAt == nil }

@@ -117,6 +117,10 @@ struct CircleIconButton: View {
                         .fill(filled ? tint : Theme.surface)
                         .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.7))
                 )
+                // The circle stays 34 pt, the target is 44: the minimum a finger
+                // can hit reliably.
+                .contentShape(Rectangle())
+                .frame(width: max(44, size), height: max(44, size))
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(symbol)

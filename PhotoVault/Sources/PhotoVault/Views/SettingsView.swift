@@ -68,6 +68,16 @@ struct SettingsView: View {
 
     // MARK: - Cards
 
+    /// Read straight from the bundle: with a free Apple ID the app stops opening
+    /// about a week after signing, and knowing which build is on the phone is
+    /// the first thing anyone asks when that happens.
+    private var buildLabel: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "الإصدار \(version) (\(build))"
+    }
+
     private var identityCard: some View {
         HStack(spacing: Theme.Space.m) {
             ZStack {
@@ -84,6 +94,9 @@ struct SettingsView: View {
                 Text(T.appTagline)
                     .font(Theme.Text.caption)
                     .foregroundStyle(Theme.inkSecondary)
+                Text(buildLabel)
+                    .font(Theme.Text.caption)
+                    .foregroundStyle(Theme.inkTertiary)
             }
             Spacer(minLength: 0)
         }
@@ -316,7 +329,7 @@ struct ActionRow: View {
                     .foregroundStyle(Theme.inkTertiary)
             }
             .padding(.horizontal, Theme.Space.m)
-            .frame(height: 54)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.99))
@@ -340,7 +353,7 @@ struct ToggleRow: View {
                 .tint(Theme.accent)
         }
         .padding(.horizontal, Theme.Space.m)
-        .frame(height: 54)
+        .frame(minHeight: 54)
     }
 }
 
@@ -368,7 +381,7 @@ struct MenuRow<Content: View>: View {
                     .foregroundStyle(Theme.inkTertiary)
             }
             .padding(.horizontal, Theme.Space.m)
-            .frame(height: 54)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
     }
@@ -391,6 +404,6 @@ struct StatRow: View {
                 .foregroundStyle(Theme.inkSecondary)
         }
         .padding(.horizontal, Theme.Space.m)
-        .frame(height: 54)
+        .frame(minHeight: 54)
     }
 }

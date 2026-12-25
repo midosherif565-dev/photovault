@@ -33,6 +33,9 @@ enum Theme {
     static let canvasEdge = dynamic(0xFCFAF6, 0x131315)
     static let surface = dynamic(0xFFFFFF, 0x17171A)
     static let surfaceSunken = dynamic(0xEBE7DF, 0x101012)
+    /// The keypad keys. surface is 0x17171A in the dark, which is nearly the
+    /// canvas: the keys were invisible. One step lighter than the surface.
+    static let keypadKey = dynamic(0xFFFFFF, 0x2A2A2F)
     static let hairline = dynamic(0x000000, 0xFFFFFF, lightAlpha: 0.10, darkAlpha: 0.11)
     static let hairlineStrong = dynamic(0x000000, 0xFFFFFF, lightAlpha: 0.18, darkAlpha: 0.20)
 

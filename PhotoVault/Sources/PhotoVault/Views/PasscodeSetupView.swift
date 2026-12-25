@@ -9,6 +9,10 @@ struct PasscodeSetupView: View {
     @State private var message: String?
     @State private var confirming = false
     @State private var attempts: CGFloat = 0
+    /// Two PBKDF2 runs stand between the last digit and the vault. Without this
+    /// the pad stayed live, the dots stayed empty, and a second setPasscode
+    /// could run on top of the first.
+    @State private var busy = false
 
     private var digits: Int { PasscodeRule.requiredDigits }
 
@@ -24,8 +28,11 @@ struct PasscodeSetupView: View {
                 Spacer(minLength: Theme.Space.l)
                 PasscodePad(count: entry.count,
                             length: digits,
+                            isEnabled: !busy,
                             onDigit: append,
                             onDelete: deleteLast)
+                .layoutPriority(1)
+                .frame(maxHeight: 420)
                 messageLine
                 Spacer(minLength: Theme.Space.s)
             }
@@ -88,7 +95,8 @@ struct PasscodeSetupView: View {
             .font(Theme.Text.footnote)
             .foregroundStyle(Theme.danger)
             .multilineTextAlignment(.center)
-            .frame(height: 22)
+            .frame(minHeight: 22)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, Theme.Space.m)
             .animation(Theme.Motion.soft, value: message)
     }
@@ -107,6 +115,7 @@ struct PasscodeSetupView: View {
     }
 
     private func advance() {
+        guard !busy else { return }
         if !confirming {
             first = entry
             entry = ""
@@ -127,7 +136,9 @@ struct PasscodeSetupView: View {
         }
         let chosen = entry
         entry = ""
+        busy = true
         Task { @MainActor in
+            defer { busy = false }
             do {
                 try await model.setPasscode(chosen)
                 message = nil

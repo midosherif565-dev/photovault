@@ -11,6 +11,10 @@ struct AssetViewerView: View {
     let items: [VaultItem]
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    /// The scrim lives on RootView, and this cover sits above RootView, so the
+    /// app switcher snapshot of an open photo was the photo. Repeated here.
+    @State private var captured = UIScreen.main.isCaptured
 
     @State private var currentID: UUID
     @State private var chromeVisible = true
@@ -36,6 +40,11 @@ struct AssetViewerView: View {
     /// page or dismiss on the same finger travel.
     @State private var pinchMoved = false
     @GestureState private var pinching = false
+    /// True while a drag is live. A cancelled drag never calls onEnded.
+    @GestureState private var dragLive = false
+    /// The last size the container reported, so a pinch that is cancelled can
+    /// still settle without the gesture value in hand.
+    @State private var lastSize: CGSize = .zero
     /// Width over height of the picture as it is drawn, orientation already
     /// applied. The stored pixel size is the unrotated one, so it cannot be
     /// used to work out how far the picture may pan.
@@ -61,6 +70,17 @@ struct AssetViewerView: View {
         model.item(withID: currentID) ?? pages.first(where: { $0.id == currentID }) ?? startItem
     }
 
+    /// Previous, current, next. Two nil slots at the ends, so the strip always
+    /// has three pages and the current one always sits in the middle.
+    private var window: [VaultItem?] {
+        guard let index = pages.firstIndex(where: { $0.id == currentID }) else {
+            return [nil, current, nil]
+        }
+        let previous = pages.indices.contains(index - 1) ? pages[index - 1] : nil
+        let next = pages.indices.contains(index + 1) ? pages[index + 1] : nil
+        return [previous, pages[index], next]
+    }
+
     private var position: Int {
         (pages.firstIndex(where: { $0.id == currentID }) ?? 0) + 1
     }
@@ -73,25 +93,55 @@ struct AssetViewerView: View {
                     .opacity(backdropOpacity)
                     .ignoresSafeArea()
 
-                page(for: current)
-                    .frame(width: size.width, height: size.height)
-                    .scaleEffect(zoom.scale)
-                    .offset(x: pageOffset + zoom.offset.width,
-                            y: dismissOffset + zoom.offset.height)
+                // The neighbours ride in the same strip, so a swipe reveals the
+                // next photo at the edge instead of a black gap, and the page
+                // that leaves slides out rather than vanishing.
+                HStack(spacing: 0) {
+                    ForEach(0..<3, id: \.self) { slot in
+                        Group {
+                            if let item = window[slot] {
+                                page(for: item)
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(width: size.width, height: size.height)
+                    }
+                }
+                .frame(width: size.width, height: size.height, alignment: .leading)
+                .offset(x: -size.width + pageOffset)
+                .scaleEffect(zoom.scale)
+                .offset(x: zoom.offset.width, y: dismissOffset + zoom.offset.height)
+
+                // The gestures get their own layer between the photo and the
+                // chrome: on the container they were also competing with the
+                // chrome buttons for the same touch.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(gestures(in: size),
+                             including: current.kind == .photo ? .all : .gesture)
 
                 chrome
                     .opacity(chromeVisible ? 1 : 0)
                     .allowsHitTesting(chromeVisible)
             }
             .frame(width: size.width, height: size.height)
-            .contentShape(Rectangle())
-            // The gestures sit on this fixed container, never on the page they
-            // move. Attached to the page, DragGesture measures its translation
-            // inside the view it is scaling and offsetting, so the movement it
-            // causes feeds back into the next measurement.
-            .gesture(gestures(in: size))
             .onChange(of: pinching) { _, active in
-                if !active { pinchBaseline = nil }
+                if !active {
+                    pinchBaseline = nil
+                    // A cancelled pinch left the photo wherever it was, half
+                    // scaled with the backdrop half faded.
+                    if lastSize != .zero { settleZoom(in: lastSize) }
+                }
+            }
+            .onChange(of: dragLive) { _, live in
+                // onEnded never runs for a cancelled drag, so without this the
+                // old axis and a stuck pinchMoved poisoned every drag after it.
+                if !live {
+                    dragAxis = nil
+                    dragActive = false
+                    pinchMoved = false
+                }
             }
             .onChange(of: currentID) { _, _ in
                 zoom = ZoomState()
@@ -101,13 +151,34 @@ struct AssetViewerView: View {
                 pinchMoved = false
                 pageAspect = nil
             }
+            .onAppear { lastSize = size }
+            .onChange(of: size) { _, new in lastSize = new }
         }
+        // The viewer is left to right on purpose: in an RTL container SwiftUI
+        // mirrors offset(x:) and the drag translation, and the photo then moves
+        // against the finger. Set here, inside the viewer, so no call site can
+        // present it in the wrong direction.
+        .environment(\.layoutDirection, .leftToRight)
+        .ignoresSafeArea()
         .statusBarHidden(!chromeVisible)
         .persistentSystemOverlays(.hidden)
         // The zoom navigation transition brings its own pinch-to-dismiss, which
         // competes with pinch-to-zoom for the same gesture. The viewer dismisses
         // itself with its own swipe, so turn the system one off.
         .interactiveDismissDisabled()
+        // The viewer is black in both themes. Without this the status bar drew
+        // dark glyphs on black in the light theme, and the caption's material
+        // went beige with white text on it.
+        .preferredColorScheme(.dark)
+        .overlay {
+            if scenePhase != .active || captured {
+                PrivacyScrimView(captured: captured)
+                    .ignoresSafeArea()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            captured = UIScreen.main.isCaptured
+        }
     }
 
     private var backdropOpacity: Double {
@@ -123,7 +194,8 @@ struct AssetViewerView: View {
             VideoPage(model: model, item: item)
                 .id(item.id)
         } else {
-            PhotoPage(model: model, item: item) { drawn in
+            PhotoPage(model: model, item: item) { id, drawn in
+                guard id == currentID else { return }
                 pageAspect = drawn.height > 0 ? drawn.width / drawn.height : nil
             }
             .id(item.id)
@@ -133,6 +205,15 @@ struct AssetViewerView: View {
     // MARK: - Chrome
 
     private var chrome: some View {
+        // The controls are Arabic UI: put them back in the direction the rest of
+        // the app uses, even though the container that moves the photo is LTR.
+        chromeContent
+            .environment(\.layoutDirection, .rightToLeft)
+            .safeAreaPadding(.top)
+            .safeAreaPadding(.bottom)
+    }
+
+    private var chromeContent: some View {
         VStack(spacing: 0) {
             HStack(spacing: Theme.Space.s) {
                 Button {
@@ -234,6 +315,8 @@ struct AssetViewerView: View {
             .font(.system(size: 15, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: 38, height: 38)
+            .contentShape(Rectangle())
+            .frame(width: 44, height: 44)
             .background(Circle().fill(Color.white.opacity(0.10)))
             .overlay(Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.6))
     }
@@ -247,12 +330,17 @@ struct AssetViewerView: View {
             .onEnded { _ in settleZoom(in: size) }
 
         let drag = DragGesture(minimumDistance: 10)
+            .updating($dragLive) { _, state, _ in state = true }
             .onChanged { value in applyDrag(value, in: size) }
             .onEnded { value in finishDrag(value, in: size) }
 
         let taps = SpatialTapGesture(count: 2)
             .onEnded { value in toggleZoom(at: value.location, in: size) }
             .exclusively(before: TapGesture(count: 1).onEnded {
+                // A video has the player's own bar along the bottom, in the
+                // place the caption sits. Two bars over each other, both toggled
+                // by the same tap, so the chrome stays put for video.
+                guard current.kind == .photo else { return }
                 withAnimation(Theme.Motion.soft) { chromeVisible.toggle() }
             })
 
@@ -263,7 +351,14 @@ struct AssetViewerView: View {
     /// around it, the way Photos does, instead of always growing from the centre.
     private func applyPinch(_ value: MagnifyGesture.Value, in size: CGSize) {
         guard current.kind == .photo else { return }
-        pinchMoved = true
+        if !pinchMoved {
+            // The drag that arrives with the first two fingers had already put
+            // the page a little way over and dimmed the backdrop. Take it back
+            // before the zoom starts, or the photo settles off-centre.
+            pageOffset = 0
+            dismissOffset = 0
+            pinchMoved = abs(value.magnification - 1) > 0.005
+        }
 
         if pinchBaseline == nil {
             pinchBaseline = PinchBaseline(scale: zoom.scale,
@@ -297,8 +392,16 @@ struct AssetViewerView: View {
                 // Lock the axis once, when the drag starts. Comparing width and
                 // height on every update lets a diagonal drag flip between
                 // paging and dismissing and leaves both offsets set.
-                dragAxis = abs(value.translation.width) > abs(value.translation.height)
-                    ? .horizontal : .vertical
+                // 10 pt in, a diagonal drag has barely moved. Comparing the
+                // two decided the axis before the finger had said which way it
+                // was going, so a downward swipe paged instead of dismissing.
+                let dx = abs(value.translation.width)
+                let dy = abs(value.translation.height)
+                if dx > dy * 1.35 {
+                    dragAxis = .horizontal
+                } else if dy > dx * 1.35 {
+                    dragAxis = .vertical
+                }
             }
         }
 
@@ -325,7 +428,16 @@ struct AssetViewerView: View {
         dragAxis = nil
         dragActive = false
 
-        guard !pinching, !pinchMoved else { return }
+        guard !pinching else { return }
+        if pinchMoved {
+            pinchMoved = false
+            withAnimation(Theme.Motion.settle) {
+                pageOffset = 0
+                dismissOffset = 0
+            }
+            settleZoom(in: size)
+            return
+        }
 
         if zoom.isZoomed {
             settleZoom(in: size)
@@ -371,6 +483,7 @@ struct AssetViewerView: View {
     }
 
     private func toggleZoom(at point: CGPoint, in size: CGSize) {
+        guard current.kind == .photo else { return }
         withAnimation(Theme.Motion.settle) {
             if zoom.isZoomed {
                 zoom = ZoomState()
@@ -415,9 +528,22 @@ struct AssetViewerView: View {
             withAnimation(Theme.Motion.settle) { pageOffset = 0 }
             return
         }
-        withAnimation(Theme.Motion.settle) { pageOffset = 0 }
-        currentID = pages[next].id
-        Theme.Haptics.tap()
+        // The page that is leaving slides all the way out, then the id changes
+        // with the animation off so the new page starts centred. Cutting
+        // straight to the next photo was what looked wrong on the phone.
+        let width = lastSize.width > 0 ? lastSize.width : 1
+        let travel: CGFloat = forward ? -width : width
+        withAnimation(Theme.Motion.settle) {
+            pageOffset = travel
+        } completion: {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                pageOffset = 0
+                currentID = pages[next].id
+            }
+            Theme.Haptics.tap()
+        }
     }
 
     private func deleteCurrent() {
@@ -468,7 +594,7 @@ struct PhotoPage: View {
     let item: VaultItem
     /// The size the decoded picture draws at, orientation included. The viewer
     /// needs it to know how far the picture may pan when zoomed.
-    let onLoaded: (CGSize) -> Void
+    let onLoaded: (UUID, CGSize) -> Void
 
     @State private var image: UIImage?
     @State private var failed = false
@@ -505,7 +631,8 @@ struct PhotoPage: View {
             }.value
             if let decoded {
                 withAnimation(Theme.Motion.soft) { image = decoded }
-                onLoaded(decoded.size)
+                guard !Task.isCancelled else { return }
+                onLoaded(item.id, decoded.size)
             } else {
                 failed = true
             }
@@ -517,6 +644,7 @@ struct VideoPage: View {
     @ObservedObject var model: AppModel
     let item: VaultItem
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var url: URL?
     /// A video is decrypted to a file before it plays, and that can fail. The
     /// spinner used to turn for ever with nothing to say.
@@ -555,6 +683,15 @@ struct VideoPage: View {
             }.value
             url = exported
             failed = exported == nil
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // The exported copy can be gone after a trip to another app. Put the
+            // page back to loading so .task exports it again, instead of leaving
+            // a player pointing at a file that no longer exists.
+            guard phase == .active, let current = url,
+                  !FileManager.default.fileExists(atPath: current.path) else { return }
+            url = nil
+            failed = false
         }
         .onDisappear {
             if let url {

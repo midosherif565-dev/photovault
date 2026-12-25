@@ -3,6 +3,8 @@ import UIKit
 import VaultCore
 
 struct AlbumsView: View {
+    @State private var showSettings = false
+
     @ObservedObject var model: AppModel
 
     private static let columns = [GridItem(.flexible(), spacing: Theme.Space.s),
@@ -71,6 +73,18 @@ struct AlbumsView: View {
         .background(Theme.canvas)
         .navigationTitle(T.albums)
         .navigationBarTitleDisplayMode(.large)
+        // Settings used to be reachable only from the library tab.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                CircleIconButton(symbol: "gearshape", size: 34) {
+                    showSettings = true
+                }
+                .accessibilityLabel(T.settings)
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(model: model)
+        }
     }
 }
 

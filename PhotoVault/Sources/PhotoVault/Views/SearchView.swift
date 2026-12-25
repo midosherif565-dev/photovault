@@ -2,6 +2,8 @@ import SwiftUI
 import VaultCore
 
 struct SearchView: View {
+    @State private var showSettings = false
+
     @ObservedObject var model: AppModel
 
     @State private var query = ""
@@ -32,7 +34,10 @@ struct SearchView: View {
             } else if model.items.isEmpty {
                 EmptyState(symbol: "photo.stack",
                            title: T.emptyTitle,
-                           message: T.searchEmptyBody)
+                           message: T.searchEmptyBody,
+                           actionTitle: T.emptyAction) {
+                    showPicker = true
+                }
             } else if indexing && results.isEmpty {
                 ProgressView()
                     .frame(maxWidth: .infinity)
@@ -62,6 +67,18 @@ struct SearchView: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .navigationTitle(T.search)
         .navigationBarTitleDisplayMode(.large)
+        // Settings used to be reachable only from the library tab.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                CircleIconButton(symbol: "gearshape", size: 34) {
+                    showSettings = true
+                }
+                .accessibilityLabel(T.settings)
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(model: model)
+        }
         // Always visible, never hidden by a scroll: this is the whole screen.
         .searchable(text: $query,
                     placement: .navigationBarDrawer(displayMode: .always),
@@ -74,7 +91,11 @@ struct SearchView: View {
         .onChange(of: model.items) { _, _ in rebuild() }
         .task { rebuild() }
         .fullScreenCover(item: $viewing) { item in
+            // The viewer is left to right on purpose. The app is RTL everywhere
+            // else, and inside an RTL container SwiftUI mirrors offset(x:) and
+            // the drag translation, so a photo moved against the finger.
             AssetViewerView(model: model, startItem: item, items: results)
+                .environment(\.layoutDirection, .leftToRight)
                 .navigationTransition(.zoom(sourceID: item.id, in: zoom))
         }
     }
@@ -114,8 +135,7 @@ struct SearchView: View {
         .padding(.vertical, Theme.Space.xs)
         .background {
             ZStack(alignment: .bottom) {
-                Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(Theme.canvas.opacity(0.55))
+                Rectangle().fill(Theme.canvasEdge)
                 Rectangle().fill(Theme.hairline).frame(height: 0.7)
             }
         }

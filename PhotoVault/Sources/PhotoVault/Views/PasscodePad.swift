@@ -28,6 +28,9 @@ struct PasscodePad: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        // The digits used to grow with Dynamic Type and spill out of their
+        // circles at AX3. The pad stays one size; the words around it scale.
+        .dynamicTypeSize(...DynamicTypeSize.large)
     }
 
     private var dots: some View {
@@ -105,7 +108,7 @@ struct PasscodePad: View {
                     .frame(width: diameter, height: diameter)
                     .background(
                         Circle()
-                            .fill(Theme.surface)
+                            .fill(Theme.keypadKey)
                             .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.7))
                     )
             }

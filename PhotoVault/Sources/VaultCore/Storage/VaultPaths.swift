@@ -35,6 +35,15 @@ public struct VaultPaths {
         root.appendingPathComponent("Thumbs", isDirectory: true)
     }
 
+    /// A copy of the wrapped master key beside the photos. The Keychain can be
+    /// emptied while the app container survives (a reinstall, a restore to a new
+    /// phone, a re-sign with a different team), and then every file is intact
+    /// and no key exists anywhere. The envelope is already sealed under a key
+    /// derived from the passcode, so a copy on disk adds no exposure.
+    public var envelopeFile: URL {
+        root.appendingPathComponent("key-envelope.json")
+    }
+
     public var indexFile: URL {
         root.appendingPathComponent("index.json", isDirectory: false)
     }

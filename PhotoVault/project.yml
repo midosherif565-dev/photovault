@@ -72,8 +72,6 @@ targets:
           التطبيق. الأصل بيتمسح من Photos بس لو فعّلت الإعداد ده.
         NSPhotoLibraryAddUsageDescription: >-
           خزنة الصور بتحفظ الصورة في مكتبتك لما تطلب تصديرها.
-        NSCameraUsageDescription: >-
-          خزنة الصور بتستخدم الكاميرا عشان تصوّر وتدخل الصورة للخزنة على طول.
         NSFaceIDUsageDescription: >-
           Face ID بيفتح الخزنة من غير ما تكتب الباسكود.
     settings:

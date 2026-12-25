@@ -447,6 +447,27 @@ public final class VaultKeyring {
         try wrappedStore.saveEnvelope(try wrap(key, passcode: passcode))
     }
 
+    /// Unwraps an envelope the caller already has, which is what a copy on disk
+    /// is. Same maths as unwrapKey, no store involved.
+    public func unwrap(envelope: WrappedKeyEnvelope, passcode: String) throws -> SymmetricKey? {
+        let kek = SymmetricKey(data: PasscodeHasher.pbkdf2(password: Data(passcode.utf8),
+                                                          salt: envelope.salt,
+                                                          iterations: envelope.iterations,
+                                                          keyLength: 32))
+        let aad = Data("photovault.masterkey.v1".utf8)
+        guard let plaintext = try? cipher.open(envelope.wrapped, using: kek, authenticating: aad) else {
+            return nil
+        }
+        guard plaintext.count == 32 else { return nil }
+        return SymmetricKey(data: plaintext)
+    }
+
+    /// Builds the envelope for a passcode without storing it, so a passcode
+    /// change can stage the new one before anything is committed.
+    public func wrapEnvelope(_ key: SymmetricKey, passcode: String) throws -> WrappedKeyEnvelope {
+        try wrap(key, passcode: passcode)
+    }
+
     public func deleteWrappedKey() throws {
         try wrappedStore?.deleteEnvelope()
     }

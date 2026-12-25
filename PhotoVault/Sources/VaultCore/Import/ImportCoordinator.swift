@@ -80,6 +80,15 @@ public final class ImportCoordinator {
             guard settings.deleteOriginalsAfterImport, !request.isLivePhoto else {
                 return ImportOutcome(item: existing, deletion: .notRequested, isDuplicate: true)
             }
+            // The record says the photo is in the vault; the file is what
+            // decides whether the original may go. A record whose file is
+            // missing or will not decrypt is exactly the case where deleting
+            // the original loses the only copy there is.
+            do {
+                try store.verifyItem(id: existing.id)
+            } catch {
+                return ImportOutcome(item: existing, deletion: .failed, isDuplicate: true)
+            }
             do {
                 try await library.deleteAssets(withIdentifiers: [identifier])
                 return ImportOutcome(item: existing, deletion: .deleted, isDuplicate: true)

@@ -39,7 +39,9 @@ struct MainTabView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Theme.canvas.ignoresSafeArea()
+            // No canvas here: RootView already draws VaultBackground, and an
+            // opaque canvas on top of it hid the one designed background the app
+            // has.
 
             ZStack {
                 NavigationStack {
@@ -47,23 +49,31 @@ struct MainTabView: View {
                 }
                 .opacity(tab == .library ? 1 : 0)
                 .allowsHitTesting(tab == .library)
+                // Hidden to the eye only: VoiceOver used to walk every tab.
+                .accessibilityHidden(tab != .library)
 
                 NavigationStack {
                     AlbumsView(model: model)
                 }
                 .opacity(tab == .albums ? 1 : 0)
                 .allowsHitTesting(tab == .albums)
+                // Hidden to the eye only: VoiceOver used to walk every tab.
+                .accessibilityHidden(tab != .albums)
 
                 NavigationStack {
                     SearchView(model: model)
                 }
                 .opacity(tab == .search ? 1 : 0)
                 .allowsHitTesting(tab == .search)
+                // Hidden to the eye only: VoiceOver used to walk every tab.
+                .accessibilityHidden(tab != .search)
             }
 
             VStack(spacing: Theme.Space.s) {
                 if let progress = model.importProgress {
-                    ImportToast(progress: progress, onCancel: { model.cancelImport() })
+                    ImportToast(progress: progress,
+                            cancelling: model.cancelRequested,
+                            onCancel: { model.cancelImport() })
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 TabBar(selection: $tab)
@@ -93,13 +103,18 @@ struct MainTabView: View {
         } message: {
             Text(model.errorMessage ?? T.unknownError)
         }
-        .overlay(alignment: .top) {
+        // Inset rather than overlay: laid over the top it covered the title and
+        // both toolbar buttons, which are exactly what he reaches for next.
+        .safeAreaInset(edge: .top, spacing: 0) {
             if let notice = model.currentNotice {
                 NoticeBar(text: notice) { model.dismissNotice() }
                     .padding(.horizontal, Theme.Space.m)
-                    .padding(.top, Theme.Space.xs)
+                    .padding(.bottom, Theme.Space.xs)
                     .transition(.move(edge: .top).combined(with: .opacity))
+                    // Only the two passing messages go away by themselves. What
+                    // the open moved aside stays until he closes it.
                     .task(id: notice) {
+                        guard model.currentNoticeIsTransient else { return }
                         try? await Task.sleep(for: .seconds(4))
                         model.dismissNotice()
                     }
@@ -130,10 +145,11 @@ struct TabBar: View {
                             .frame(height: 21)
                         Text(item.title)
                             .font(.system(size: 10.5, weight: .medium))
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     .foregroundStyle(item == selection ? Theme.accent : Theme.inkSecondary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
+                    .frame(minHeight: 52)
                     .background {
                         if item == selection {
                             Capsule(style: .continuous)
@@ -157,6 +173,9 @@ struct TabBar: View {
 
 struct ImportToast: View {
     let progress: ImportProgress
+    /// Set once the cancel has been asked for: the item in hand still has to
+    /// finish, so the button says so instead of looking dead.
+    var cancelling: Bool = false
     var onCancel: () -> Void = {}
 
     private var fraction: Double {
@@ -185,14 +204,16 @@ struct ImportToast: View {
 
             // Forty videos used to be unstoppable once they started.
             Button(action: onCancel) {
-                Text("إلغاء")
+                Text(cancelling ? "بوقف بعد اللي في إيده…" : "إلغاء")
                     .font(Theme.Text.label)
-                    .foregroundStyle(Theme.accent)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 4)
+                    .foregroundStyle(cancelling ? Theme.inkTertiary : Theme.accent)
+                    .lineLimit(1)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("إلغاء الاستيراد")
+            .disabled(cancelling)
+            .accessibilityLabel(cancelling ? "بيوقف بعد الصورة اللي في إيده" : "إلغاء الاستيراد")
         }
         .padding(.horizontal, Theme.Space.m)
         .frame(minHeight: 46)

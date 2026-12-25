@@ -36,6 +36,10 @@ struct LockView: View {
                             isEnabled: !lockedOut && !model.isOpening && !checking,
                             onDigit: append,
                             onDelete: deleteLast)
+                // The pad keeps its size and the flexible spacers give way
+                // around it, so it cannot shrink under the message line.
+                .layoutPriority(1)
+                .frame(maxHeight: 420)
                 messageLine
                 biometricsButton
                 forgotButton
@@ -118,12 +122,21 @@ struct LockView: View {
                 Text(message)
                     .font(Theme.Text.footnote)
                     .foregroundStyle(Theme.danger)
+            } else if let modelMessage = model.lockMessage {
+                // Face ID failures used to be written to errorMessage, which
+                // only the library can show, so they were silent here and then
+                // appeared as an alert after the vault opened.
+                Text(modelMessage)
+                    .font(Theme.Text.footnote)
+                    .foregroundStyle(Theme.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(" ")
                     .font(Theme.Text.footnote)
             }
         }
-        .frame(height: 22)
+        .frame(minHeight: 22)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.top, Theme.Space.m)
         .animation(Theme.Motion.soft, value: message)
     }

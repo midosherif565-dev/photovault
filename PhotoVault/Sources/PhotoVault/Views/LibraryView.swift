@@ -26,12 +26,16 @@ struct LibraryView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 140)
             } else if model.items.isEmpty {
+                // Centred in the space that is left, instead of pinned to the
+                // top with four hundred points of nothing under it.
                 EmptyState(symbol: "photo.stack",
                            title: T.emptyTitle,
                            message: T.emptyBody,
                            actionTitle: T.emptyAction) {
                     showPicker = true
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 120)
             } else {
                 LazyVStack(alignment: .leading, spacing: Theme.Space.m, pinnedViews: [.sectionHeaders]) {
                     ForEach(model.sections) { section in
@@ -65,6 +69,9 @@ struct LibraryView: View {
                 CircleIconButton(symbol: "plus", size: 34, tint: Theme.accent, filled: true) {
                     showPicker = true
                 }
+                .disabled(model.isBusy)
+                .opacity(model.isBusy ? 0.4 : 1)
+                .accessibilityLabel("استورد صور")
                 CircleIconButton(symbol: "gearshape", size: 34) {
                     showSettings = true
                 }
@@ -74,6 +81,7 @@ struct LibraryView: View {
             if selecting {
                 SelectionBar(count: selection.count,
                              canAct: !selection.isEmpty,
+                             allFavorites: selectionIsAllFavorites,
                              onFavorite: favoriteSelection,
                              onDelete: deleteSelection)
                     .padding(.bottom, 92)
@@ -83,7 +91,7 @@ struct LibraryView: View {
         .animation(Theme.Motion.settle, value: selecting)
         .photosPicker(isPresented: $showPicker,
                       selection: $picks,
-                      maxSelectionCount: 40,
+                      maxSelectionCount: 200,
                       matching: .any(of: [.images, .videos]))
         .onChange(of: picks) { _, newValue in
             guard !newValue.isEmpty else { return }
@@ -92,7 +100,11 @@ struct LibraryView: View {
             Task { await model.handlePickedItems(chosen) }
         }
         .fullScreenCover(item: $viewing) { item in
+            // The viewer is left to right on purpose. The app is RTL everywhere
+            // else, and inside an RTL container SwiftUI mirrors offset(x:) and
+            // the drag translation, so a photo moved against the finger.
             AssetViewerView(model: model, startItem: item, items: model.items)
+                .environment(\.layoutDirection, .leftToRight)
                 .navigationTransition(.zoom(sourceID: item.id, in: zoom))
         }
     }
@@ -131,8 +143,15 @@ struct LibraryView: View {
 
     // MARK: - Selection actions
 
+    /// Every selected photo already a favourite means the heart is full and the
+    /// tap takes them out; anything else adds the lot in one pass.
+    private var selectionIsAllFavorites: Bool {
+        let chosen = model.items.filter { selection.contains($0.id) }
+        return !chosen.isEmpty && chosen.allSatisfy(\.isFavorite)
+    }
+
     private func favoriteSelection() {
-        for id in selection { model.toggleFavorite(id) }
+        model.setFavorite(!selectionIsAllFavorites, ids: Array(selection))
         Theme.Haptics.success()
         withAnimation(Theme.Motion.soft) {
             selection.removeAll()
@@ -175,8 +194,9 @@ struct MonthHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             ZStack(alignment: .bottom) {
-                Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(Theme.canvas.opacity(0.55))
+                // Opaque: at 0.55 the photos ran straight through the band and
+                // the month name was hard to read.
+                Rectangle().fill(Theme.canvasEdge)
                 Rectangle().fill(Theme.hairline).frame(height: 0.7)
             }
         }
@@ -188,6 +208,7 @@ struct MonthHeader: View {
 struct SelectionBar: View {
     let count: Int
     let canAct: Bool
+    var allFavorites: Bool = false
     let onFavorite: () -> Void
     let onDelete: () -> Void
     @State private var confirmDelete = false
@@ -195,14 +216,14 @@ struct SelectionBar: View {
     var body: some View {
         HStack(spacing: Theme.Space.s) {
             Button(action: onFavorite) {
-                Image(systemName: "heart")
+                Image(systemName: allFavorites ? "heart.fill" : "heart")
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 44, height: 44)
                     .foregroundStyle(canAct ? Theme.accent : Theme.inkTertiary)
             }
             .buttonStyle(PressableStyle())
             .disabled(!canAct)
-            .accessibilityLabel("ضيف للمفضلة")
+            .accessibilityLabel(allFavorites ? "إزالة من المفضلة" : "ضيف للمفضلة")
 
             Rectangle()
                 .fill(Theme.hairline)

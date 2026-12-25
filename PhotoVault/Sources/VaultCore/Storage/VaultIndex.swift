@@ -119,9 +119,6 @@ public final class VaultIndex {
         try compact()
     }
 
-    deinit {
-        try? appendHandle?.close()
-    }
 
     public var count: Int { byID.count }
 
@@ -129,22 +126,41 @@ public final class VaultIndex {
 
     public func item(withID id: UUID) -> VaultItem? { byID[id] }
 
+    // The journal is written first and memory follows. Mutating memory first
+    // left a record for an item that was never journalled when the append
+    // failed (a locked device, a full disk), so the grid showed a photo whose
+    // file did not exist and a re-import treated it as already saved.
     public func add(_ item: VaultItem) throws {
         guard !isReadOnly else { throw IndexError.readOnly }
-        byID[item.id] = item
         try append(Entry(op: Entry.add, id: item.id, item: item))
+        byID[item.id] = item
+        try compactIfNeeded()
     }
 
     public func update(_ item: VaultItem) throws {
         guard !isReadOnly else { throw IndexError.readOnly }
-        byID[item.id] = item
         try append(Entry(op: Entry.update, id: item.id, item: item))
+        byID[item.id] = item
+        try compactIfNeeded()
     }
 
     public func remove(id: UUID) throws {
         guard !isReadOnly else { throw IndexError.readOnly }
-        byID.removeValue(forKey: id)
         try append(Entry(op: Entry.remove, id: id))
+        byID.removeValue(forKey: id)
+        try compactIfNeeded()
+    }
+
+    /// Releases the append handle. Two indexes on one file is how a stale
+    /// offset ends up written over newer lines: the vault has to close this
+    /// before another one can be opened on the same journal.
+    public func close() {
+        try? appendHandle?.close()
+        appendHandle = nil
+    }
+
+    deinit {
+        try? appendHandle?.close()
     }
 
     /// Folds the journal into one line per item. Called on its own every 512
@@ -293,14 +309,23 @@ public final class VaultIndex {
         try handle.synchronize()
         totalBytesWritten += payload.count
         appendsSinceCompaction += 1
-        if appendsSinceCompaction >= VaultIndex.compactionThreshold {
-            try compact()
-        }
+    }
+
+    /// Compaction folds what is in memory into the file, so it may only run
+    /// after the caller's change is in memory too. Doing it inside append, as
+    /// it used to, wrote the journal one item short at every threshold.
+    private func compactIfNeeded() throws {
+        guard appendsSinceCompaction >= VaultIndex.compactionThreshold else { return }
+        try compact()
     }
 
     private func writableHandle() throws -> FileHandle {
         if let handle = appendHandle { return handle }
-        if !FileManager.default.fileExists(atPath: fileURL.path) {
+        let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
+        // A zero-byte file is a first append that died before its header. Treat
+        // it as missing: appending to it wrote an add line with no header, and
+        // the vault could never be read again.
+        if size == 0 {
             FileManager.default.createFile(atPath: fileURL.path, contents: nil)
             VaultFileProtection.apply(to: fileURL)
             let header = try encodeEntry(Entry(op: Entry.header, v: VaultIndex.formatVersion))

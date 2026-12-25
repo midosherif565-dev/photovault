@@ -15,6 +15,7 @@ struct ChangePasscodeView: View {
     @State private var fresh = ""
     @State private var message: String?
     @State private var attempts: CGFloat = 0
+    @State private var busy = false
 
     private var digits: Int { PasscodeRule.requiredDigits }
 
@@ -40,12 +41,16 @@ struct ChangePasscodeView: View {
                     Spacer(minLength: Theme.Space.l)
                     PasscodePad(count: entry.count,
                                 length: digits,
+                                isEnabled: !busy,
                                 onDigit: append,
                                 onDelete: deleteLast)
+                    .layoutPriority(1)
+                    .frame(maxHeight: 420)
                     Text(message ?? " ")
                         .font(Theme.Text.footnote)
                         .foregroundStyle(Theme.danger)
-                        .frame(height: 22)
+                        .frame(minHeight: 22)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, Theme.Space.m)
                     Spacer(minLength: Theme.Space.s)
                 }
@@ -95,6 +100,7 @@ struct ChangePasscodeView: View {
     }
 
     private func advance() {
+        guard !busy else { return }
         switch step {
         case .current:
             current = entry
@@ -119,7 +125,10 @@ struct ChangePasscodeView: View {
             }
             let old = current
             let updated = fresh
+            entry = ""
+            busy = true
             Task { @MainActor in
+                defer { busy = false }
                 do {
                     try await model.changePasscode(current: old, new: updated)
                     Theme.Haptics.success()
