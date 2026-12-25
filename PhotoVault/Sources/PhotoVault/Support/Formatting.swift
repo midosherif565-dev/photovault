@@ -46,29 +46,28 @@ enum Format {
         return dayTitle(date)
     }
 
+    /// "12 MB", "2.4 MB", "0".
+    ///
+    /// Written out by hand rather than with ByteCountFormatter: that class has
+    /// no settable locale, so the unit came out in Arabic ("م.ب") beside
+    /// Latin digits, and there was no way to ask it for anything else. The app
+    /// prints Latin digits and Latin unit letters everywhere.
     static func bytes(_ count: Int) -> String {
-        // One formatter for the life of the process, guarded because a
-        // formatter is not thread-safe and sizes are read off the main thread
-        // while the index loads. Building one per cell was pure waste.
-        // Zero is zero, not "صفر ك.ب": an empty vault reading "zero kilobytes"
+        // Zero is zero, not "0 KB": an empty vault reading "zero kilobytes"
         // looks like a bug.
         guard count > 0 else { return "0" }
-        byteFormatterLock.lock()
-        let text = byteFormatter.string(fromByteCount: Int64(count))
-        byteFormatterLock.unlock()
-        return Format.latinDigits(text)
+        let units = ["B", "KB", "MB", "GB", "TB"]
+        var value = Double(count)
+        var index = 0
+        while value >= 1000, index < units.count - 1 {
+            value /= 1000
+            index += 1
+        }
+        // String(format:) with no locale prints Latin digits and a dot.
+        if index == 0 { return "\(Int(value)) \(units[index])" }
+        return String(format: value < 10 ? "%.1f %@" : "%.0f %@", value, units[index] as NSString)
     }
 
-    private static let byteFormatter: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowedUnits = [.useMB, .useGB, .useKB]
-        // The unit came out in Arabic ("م.ب") beside Latin digits, because the
-        // formatter followed the device language. The app reads Latin numbers
-        // with English unit letters everywhere.
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter
-    }()
     /// The long Arabic date the grid's VoiceOver label reads. One formatter
     /// behind a lock: a DateFormatter built per cell was being allocated on
     /// every scroll pass, and at forty thousand cells that is a real cost on
@@ -87,8 +86,6 @@ enum Format {
         defer { longDateLock.unlock() }
         return longDateFormatter.string(from: date)
     }
-
-    private static let byteFormatterLock = NSLock()
 
     /// Arabic-Indic digits to Latin ones, so a number typed on the Arabic
     /// keyboard and a number the app prints can be compared.
