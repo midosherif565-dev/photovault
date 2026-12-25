@@ -1,8 +1,11 @@
 import SwiftUI
+import PhotosUI
 import VaultCore
 
 struct SearchView: View {
     @State private var showSettings = false
+    @State private var showPicker = false
+    @State private var picks: [PhotosPickerItem] = []
 
     @ObservedObject var model: AppModel
 
@@ -63,6 +66,16 @@ struct SearchView: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.immediately)
+        .photosPicker(isPresented: $showPicker,
+                      selection: $picks,
+                      maxSelectionCount: 200,
+                      matching: .any(of: [.images, .videos]))
+        .onChange(of: picks) { _, new in
+            guard !new.isEmpty else { return }
+            let chosen = new
+            picks = []
+            Task { await model.handlePickedItems(chosen) }
+        }
         .background(Theme.canvas)
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .navigationTitle(T.search)

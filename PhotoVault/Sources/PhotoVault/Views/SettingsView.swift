@@ -128,7 +128,7 @@ struct SettingsView: View {
                 ToggleRow(symbol: "faceid",
                           title: T.biometrics,
                           isOn: Binding(get: { model.biometricsEnabled },
-                                        set: { model.setBiometrics($0) }))
+                                        set: { value in Task { await model.setBiometrics(value) } }))
                 Hairline(inset: 54)
             }
 

@@ -37,6 +37,8 @@ struct OpenedVault {
     let report: VaultStore.ReconcileReport
     let droppedLines: Int
     let readOnly: Bool
+    /// Files the open had to rebuild from Media because the journal was lost.
+    var recovered: Int = 0
 }
 
 /// Holds the vault for the running app: the lock, the lists the screens draw,
@@ -103,6 +105,9 @@ final class AppModel: ObservableObject {
     /// behind the lock screen and a second index handle on the same journal.
     private var openGeneration = 0
     @Published private(set) var isOpening = false
+    /// How many files the last open had to recover from the media folder. Read
+    /// by the open's completion, which turns it into a notice.
+    @Published private(set) var recoveredCount = 0
     private var hasReconciled = false
     private var lastPurge: Date = .distantPast
 
@@ -184,12 +189,26 @@ final class AppModel: ObservableObject {
                 do {
                     let paths = try self.paths ?? VaultPaths.applicationDefault()
                     try paths.prepare()
-                    let index = try VaultIndex(fileURL: paths.indexFile, key: key)
                     let mediaFiles = (try? FileManager.default.contentsOfDirectory(atPath: paths.mediaDirectory.path).count) ?? 0
-                    // An index with nothing in it over a Media folder with
-                    // files in it is a lost index, not an empty vault.
-                    if index.count == 0 && mediaFiles > 0 {
-                        throw VaultOpenError.indexLost
+                    var recovered = 0
+                    var index: VaultIndex
+                    do {
+                        index = try VaultIndex(fileURL: paths.indexFile, key: key)
+                        // An index with nothing in it over a Media folder with
+                        // files in it is a lost index, not an empty vault.
+                        if index.count == 0 && mediaFiles > 0 {
+                            throw VaultOpenError.indexLost
+                        }
+                    } catch {
+                        // The journal is gone or torn and there is no backup to
+                        // fall back on. The files are still there, and the name
+                        // is the id, so rebuild the map from them instead of
+                        // offering "erase the vault" as the only way out.
+                        guard mediaFiles > 0 else { throw error }
+                        index = try VaultIndex(fileURL: paths.indexFile, key: key)
+                        let scratch = try VaultStore(paths: paths, index: index, key: key)
+                        recovered = try scratch.recoverIndexFromMedia()
+                        guard recovered > 0 else { throw error }
                     }
                     let store = try VaultStore(paths: paths, index: index, key: key)
                     if store.items(includeDeleted: true).first != nil {
@@ -206,7 +225,8 @@ final class AppModel: ObservableObject {
                     let opened = OpenedVault(store: store,
                                              report: report,
                                              droppedLines: index.droppedLines,
-                                             readOnly: index.isReadOnly)
+                                             readOnly: index.isReadOnly,
+                                             recovered: recovered)
                     continuation.resume(returning: .success(opened))
                 } catch {
                     continuation.resume(returning: .failure(error))
@@ -226,9 +246,9 @@ final class AppModel: ObservableObject {
                 }
                 self.keyMismatch = false
                 self.startupFailure = nil
-                if self.recoveredCount > 0 {
-                    self.noticeMessage = "\(self.recoveredCount) ملف اترجع من الملفات نفسها. التواريخ والأسماء اتظبطت من الملف."
-                    self.recoveredCount = 0
+                self.recoveredCount = opened.recovered
+                if opened.recovered > 0 {
+                    self.noticeMessage = "\(opened.recovered) ملف اترجع من الملفات نفسها. التواريخ والأسماء اتظبطت من الملف."
                 }
                 self.reconcileNotice = Self.reconcileText(opened)
                 self.isOpening = false
