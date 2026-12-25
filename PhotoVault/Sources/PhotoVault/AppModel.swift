@@ -2,6 +2,8 @@ import Foundation
 import CryptoKit
 import Combine
 import SwiftUI
+import UIKit
+import AVFoundation
 import PhotosUI
 import UniformTypeIdentifiers
 import CoreTransferable
@@ -124,6 +126,12 @@ final class AppModel: ObservableObject {
     /// until an export finishes, and cleared when the sheet closes, because the
     /// file in tmp is deleted with it.
     @Published var archiveURL: URL?
+    /// Survives the sheet closing and a relaunch: the protection page used to
+    /// say there was no backup the moment the export sheet went away.
+    @Published var lastArchiveExport: Date? = {
+        let stored = UserDefaults.standard.double(forKey: "pvault.lastArchiveExport")
+        return stored > 0 ? Date(timeIntervalSince1970: stored) : nil
+    }()
     /// A `.pvault` handed to the app from Files, Mail or AirDrop.
     @Published var pendingArchiveURL: URL?
     @Published var archiveWorking = false
@@ -475,10 +483,15 @@ final class AppModel: ObservableObject {
         clearPlaybackFiles()
         // One surface, one player: closing the vault releases the film it holds.
         SharedVideoPlayer.shared.recycle()
+        // And every asset, loader, open handle and unwrapped key the registry
+        // kept for films he has already watched.
+        VaultPlaybackRegistry.shared.releaseAll()
         coordinator = nil
         masterKey = nil
         thumbnails.clear()
+        thumbnails.provider = nil
         VideoDurationStore.shared.clear()
+        VideoDurationStore.shared.urlProvider = nil
         items = []
         deletedItems = []
         photoItems = []
@@ -966,7 +979,8 @@ final class AppModel: ObservableObject {
     /// the main thread froze the grid every time a favourite was tapped.
     private func mutate(_ work: @escaping (VaultStore) throws -> Void,
                         failure: String,
-                        success: String? = nil) {
+                        success: String? = nil,
+                        done: ((Bool) -> Void)? = nil) {
         guard let store = store else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             do {
@@ -977,17 +991,23 @@ final class AppModel: ObservableObject {
                     // error alert on the same screen.
                     if let success { self.savedNotice = success }
                     self.reload()
+                    done?(true)
                 }
             } catch {
-                DispatchQueue.main.async { self.errorMessage = failure }
+                DispatchQueue.main.async {
+                    self.errorMessage = failure
+                    done?(false)
+                }
             }
         }
     }
 
-    func toggleFavorite(_ id: UUID) {
-        guard let item = store?.item(withID: id) else { return }
+    /// The caller needs the outcome: the viewer flips the heart before the
+    /// write lands, so a failure has to put it back and say why.
+    func toggleFavorite(_ id: UUID, done: ((Bool) -> Void)? = nil) {
+        guard let item = store?.item(withID: id) else { done?(false); return }
         let target = !item.isFavorite
-        mutate({ try $0.setFavorite(target, id: id) }, failure: "مقدرتش أحدّث الصورة.")
+        mutate({ try $0.setFavorite(target, id: id) }, failure: T.favoriteFailed, done: done)
     }
 
     /// One pass over the selection instead of one per photo: doing it one at a
@@ -1023,6 +1043,9 @@ final class AppModel: ObservableObject {
 
     func purge(_ id: UUID) {
         mutate({ try $0.purge(id: id) }, failure: "مقدرتش أمسح الصورة نهائي.", success: "اتمسحت نهائيًا.")
+        // Its asset and loader would otherwise outlive the file they read.
+        VaultPlaybackRegistry.shared.release(id)
+        VideoDurationStore.shared.forget(id)
     }
 
     /// Every deleted item in one pass, for "delete everything forever".
@@ -1033,6 +1056,10 @@ final class AppModel: ObservableObject {
             for id in ids { try $0.purge(id: id) }
         }, failure: "مقدرتش أمسح كل حاجة نهائي.",
            success: "المحذوفة اتفضّت.")
+        for id in ids {
+            VaultPlaybackRegistry.shared.release(id)
+            VideoDurationStore.shared.forget(id)
+        }
     }
 
     func mediaData(for id: UUID) -> Data? {
@@ -1628,9 +1655,12 @@ extension AppModel {
         await MainActor.run {
             self.archiveWorking = false
             if let outcome {
-                self.settingsResult = Self.message(for: outcome)
+                self.settingsResult = Self.archiveMessage(for: outcome)
             } else {
                 self.archiveURL = url
+                let now = Date()
+                self.lastArchiveExport = now
+                UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "pvault.lastArchiveExport")
                 self.settingsResult = T.archiveReady
             }
         }
@@ -1678,7 +1708,7 @@ extension AppModel {
                 self.settingsResult = T.archiveImported(count)
                 return nil
             case .failure(let error):
-                return Self.message(for: error)
+                return Self.archiveMessage(for: error)
             }
         }
     }
@@ -1750,7 +1780,7 @@ extension AppModel {
         }
         switch outcome {
         case .failure(let error):
-            return Self.message(for: error)
+            return Self.archiveMessage(for: error)
         case .success(let key):
             do {
                 try await rewrapKey(key, passcode: newPasscode)
@@ -1818,7 +1848,7 @@ extension AppModel {
     /// asked: on a large vault it is minutes of I/O, and nothing about it is
     /// safe to do at launch.
     func checkVault() async {
-        guard let store else { return }
+        guard let store, !vaultCheckRunning else { return }
         await MainActor.run { self.vaultCheckRunning = true }
         let result: (ok: Int, bad: Int) = await withCheckedContinuation { (continuation: CheckedContinuation<(Int, Int), Never>) in
             DispatchQueue.global(qos: .utility).async {
@@ -1878,6 +1908,7 @@ extension AppModel {
     // MARK: Restore rehearsal
 
     func rehearseRestore() async {
+        guard !rehearsalRunning else { return }
         await MainActor.run { self.rehearsalRunning = true }
         let outcome: ArchiveRehearsal.Result? = await withCheckedContinuation { (continuation: CheckedContinuation<ArchiveRehearsal.Result?, Never>) in
             DispatchQueue.global(qos: .utility).async {
@@ -1957,9 +1988,47 @@ extension AppModel {
         ActivityLog(fileURL: ActivityLog.defaultURL(paths: paths)).record(kind, count: count)
     }
 
-    func storageReport() -> StorageReport? {
+    /// The archive and the recovery code fail in a handful of ways a person can
+    /// act on. "The vault would not open" for all of them is not one of them.
+    static func archiveMessage(for error: Error) -> String {
+        if let archive = error as? VaultArchiveError {
+            switch archive {
+            case .authenticationFailed:
+                return T.archiveWrongPassword
+            case .truncated, .badHeader:
+                return T.archiveDamaged
+            case .notAnArchive:
+                return T.archiveNotOurs
+            case .unsupportedVersion, .unsupportedKDF:
+                return T.archiveTooNew
+            case .entryHashMismatch, .invalidEntry, .duplicateEntry:
+                return T.archiveDamaged
+            case .destinationNotEmpty:
+                return T.archiveNeedsEmptyVault
+            case .ioFailure(let reason):
+                return reason == "cancelled" ? T.archiveCancelled : T.archiveWriteFailed
+            }
+        }
+        if let recovery = error as? RecoveryError {
+            switch recovery {
+            case .wrongCode: return T.recoveryWrongCode
+            case .badCode: return T.recoveryBadCode
+            case .notSetUp: return T.recoveryNotSetUp
+            case .wrapFailed: return T.recoveryBadCode
+            }
+        }
+        return message(for: error)
+    }
+
+    /// The walk reads every file's size, so it never runs on the main thread:
+    /// it used to freeze the screen for as long as the vault was big.
+    func storageReport() async -> StorageReport? {
         guard let store else { return nil }
-        return try? StorageBreakdown.report(store: store)
+        return await withCheckedContinuation { (continuation: CheckedContinuation<StorageReport?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: try? StorageBreakdown.report(store: store))
+            }
+        }
     }
 
     // MARK: Files from outside the app

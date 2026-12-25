@@ -8,6 +8,7 @@ struct StorageBreakdownView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var report: StorageReport?
+    @State private var failed = false
 
     private func line(_ title: String, _ value: String) -> some View {
         HStack(spacing: Theme.Space.s) {
@@ -28,6 +29,12 @@ struct StorageBreakdownView: View {
         }
         .padding(Theme.Space.m)
         .background(VaultCardBackground())
+    }
+
+    private func load() async {
+        let loaded = await model.storageReport()
+        report = loaded
+        failed = (loaded == nil)
     }
 
     var body: some View {
@@ -77,8 +84,30 @@ struct StorageBreakdownView: View {
                             }
                         }
                     }
+                } else if failed {
+                    VStack(spacing: Theme.Space.s) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 22))
+                            .foregroundStyle(Theme.inkTertiary)
+                        Text(T.storageFailed)
+                            .font(Theme.Text.callout)
+                            .foregroundStyle(Theme.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(T.tryAgain) {
+                            failed = false
+                            Task { await load() }
+                        }
+                        .font(Theme.Text.label)
+                        .foregroundStyle(Theme.accent)
+                        .padding(.top, Theme.Space.xs)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Theme.Space.xl)
                 } else {
                     ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Theme.Space.xl)
                 }
             }
             .padding(Theme.Space.m)
@@ -94,6 +123,6 @@ struct StorageBreakdownView: View {
                     .foregroundStyle(Theme.accent)
             }
         }
-        .task { report = model.storageReport() }
+        .task { await load() }
     }
 }

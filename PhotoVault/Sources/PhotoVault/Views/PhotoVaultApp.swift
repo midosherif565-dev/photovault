@@ -91,7 +91,7 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: Binding(get: { model.lockState == .unlocked && !tourSeen },
-                                             set: { if !$0 { tourSeen = true } })) {
+                                             set: { _ in })) {
             TourView(onFinish: { tourSeen = true }, onManual: { showManual = true })
         }
         .sheet(isPresented: Binding(get: { model.recoveryCode != nil },

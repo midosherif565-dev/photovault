@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import AppIntents
 import WidgetKit
 
@@ -50,6 +51,7 @@ struct PhotoVaultShortcuts: AppShortcutsProvider {
 
 /// The Control Center button. Same intent, so the two entry points can never
 /// disagree about what locking means.
+@available(iOS 18.0, *)
 struct LockControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.mohamed.photovault.lock") {

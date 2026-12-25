@@ -52,6 +52,7 @@ struct AssetViewerView: View {
 
     /// The heart flips with the tap and is put back if the write fails.
     @State private var favoriteOverride: Bool?
+    @State private var favoriteFailed = false
     /// How far the dismiss drag has travelled: 0 at rest, 1 at the threshold.
     @State private var dismissProgress: CGFloat = 0
 
@@ -219,10 +220,22 @@ struct AssetViewerView: View {
         }) { payload in
             ShareSheet(items: [payload.url])
         }
-        .alert(T.share, isPresented: $shareFailed) {
-            Button(T.ok) { shareFailed = false }
+        // One alert on this view, not two: SwiftUI keeps one of two alerts
+        // attached to the same view and the other never shows.
+        .alert(favoriteFailed ? T.errorTitle : T.share,
+               isPresented: Binding(get: { shareFailed || favoriteFailed },
+                                    set: { shown in
+                                        if !shown {
+                                            shareFailed = false
+                                            favoriteFailed = false
+                                        }
+                                    })) {
+            Button(T.ok) {
+                shareFailed = false
+                favoriteFailed = false
+            }
         } message: {
-            Text(T.shareFailed)
+            Text(favoriteFailed ? T.favoriteFailed : T.shareFailed)
         }
         .confirmationDialog(T.purgeForeverTitle,
                             isPresented: $confirmPurgeCurrent,
@@ -268,7 +281,15 @@ struct AssetViewerView: View {
                     // reloads after it; without this the heart sat still for a
                     // moment after the tap and looked dead.
                     favoriteOverride = !shownFavorite
-                    model.toggleFavorite(current.id)
+                    // The heart is flipped before the write lands. If the write
+                    // fails it goes back and the viewer says why, instead of a
+                    // flipped heart over an error drawn behind this cover.
+                    model.toggleFavorite(current.id) { ok in
+                        if !ok {
+                            favoriteOverride = nil
+                            favoriteFailed = true
+                        }
+                    }
                 } label: {
                     chromeButton(symbol: shownFavorite ? "heart.fill" : "heart",
                                  tint: shownFavorite ? Theme.accentBright : Theme.onViewer)

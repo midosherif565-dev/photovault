@@ -72,6 +72,14 @@ enum T {
     static let notEnoughSpace = "مساحة الموبايل مش كفاية للاستيراد. الخزنة بتحتاج مساحة النسخة المشفرة جنب الأصل، وبتسيب ٥٠٠ ميجا لنظام التشغيل. فضّي شوية وجرّب تاني."
     static let videoFailed = "الفيلم ده مش بيتفتح على الجهاز. الملف موجود، بس مش قادر يتشغّل."
     static func archiveMismatch(_ expected: Int, _ found: Int) -> String { "الأرشيف فيه \(expected) عنصر، والمكتبة فيها \(found) بعد الاسترجاع. مفيش حاجة اتبعتت كنجاح." }
+    static let archiveWrongPassword = "كلمة السر مش صح، أو الملف اتغيّر."
+    static let archiveDamaged = "الملف ناقص أو فيه بايت اتغيّر. مش هتستورد جزء منه."
+    static let archiveNotOurs = "ده مش ملف خزنة صور."
+    static let archiveTooNew = "الملف ده اتعمل بنسخة أحدث من التطبيق. حدّث التطبيق الأول."
+    static let archiveCancelled = "اتلغى التصدير، والملف اتشال."
+    static let archiveWriteFailed = "مقدرتش أكتب الملف. اتأكد من المساحة وجرّب تاني."
+    static let recoveryWrongCode = "الكود مش صح. راجع الحروف والمجموعات."
+    static let recoveryBadCode = "الكود ناقص. لازم ٢٤ حرف."
     static let archiveSection = "النسخة الاحتياطية"
     static let exportArchive = "تصدير أرشيف مشفّر"
     static let importArchive = "استيراد أرشيف مشفّر"
@@ -154,6 +162,10 @@ enum T {
     static let shareFailed = "مقدرتش أجهّز الملف للمشاركة."
     static let ok = "تمام"
     static let errorTitle = "حصلت مشكلة"
+    static let favoriteFailed = "مقدرتش أحدّث المفضلة."
+    static let storageFailed = "مقدرتش أقرا أرقام الخزنة. جرّب تفتح الصفحة تاني."
+    static let backupNever = "لسه معمولتش نسخة"
+    static func backupOn(_ when: String) -> String { "آخر نسخة اتعملت: \(when)" }
     static let unknownError = "حاجة مش متوقعة حصلت. جرّب تاني."
 
     // Library
@@ -249,6 +261,7 @@ enum T {
     static let deleteAllTitle = "تمسح كل اللي في المحذوفة؟"
     static let lastDay = "آخر يوم"
     static let purgeNow = "امسحه خلاص"
+    static let deleteAllBody = "كل اللي في المحذوفة هيتمسح من الجهاز نهائيًا، ومفيش رجوع."
     static let purgeForeverTitle = "تمسحه نهائيًا؟"
     static let purgeForeverBody = "الخطوة دي مفيهاش رجوع. الملف المشفّر هيتمسح من الجهاز على طول."
     static let openItem = "افتح"

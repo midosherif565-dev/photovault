@@ -6,6 +6,7 @@ import SwiftUI
 struct TourView: View {
     var onFinish: () -> Void
     var onManual: () -> Void = {}
+    @State private var showManual = false
 
     @State private var page = 0
 
@@ -57,7 +58,7 @@ struct TourView: View {
             if page == cards.count - 1 {
                 Button(T.manual) {
                     Theme.Haptics.tap()
-                    onManual()
+                    showManual = true
                 }
                 .font(Theme.Text.label)
                 .foregroundStyle(Theme.accent)
@@ -87,5 +88,10 @@ struct TourView: View {
             .padding(.bottom, Theme.Space.l)
         }
         .background(VaultBackground())
+        // Inside the tour, not behind it: a sheet from the root while the tour
+        // covers the screen never appeared.
+        .sheet(isPresented: $showManual) {
+            ManualView()
+        }
     }
 }

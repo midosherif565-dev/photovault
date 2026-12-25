@@ -215,6 +215,8 @@ final class ViewerPageView: UIView, ViewerPage {
         self.box = box
         pageIndex = index
         kind = item.kind
+        // A photo after a broken film kept the film's sentence on screen.
+        failureLabel.text = T.couldNotOpen
         failureLabel.isHidden = true
         indicator.alpha = 0
         highResolutionRequested = false
@@ -267,6 +269,7 @@ final class ViewerPageView: UIView, ViewerPage {
         imageView.image = nil
         posterView.image = nil
         posterView.isHidden = true
+        failureLabel.text = T.couldNotOpen
         failureLabel.isHidden = true
         indicator.alpha = 0
         item = nil

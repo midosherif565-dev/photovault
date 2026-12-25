@@ -4,8 +4,13 @@ import VaultCore
 struct RecentlyDeletedView: View {
     @ObservedObject var model: AppModel
 
-    @State private var confirmPurge = false
-    @State private var pendingPurge: VaultItem?
+    /// One dialog, one state: two confirmationDialog modifiers on one view
+    /// meant SwiftUI kept whichever it liked and the other never showed.
+    private enum PurgePrompt: Equatable {
+        case all
+        case one(UUID)
+    }
+    @State private var purgePrompt: PurgePrompt?
     @State private var viewing: VaultItem?
     @Namespace private var zoom
 
@@ -58,7 +63,7 @@ struct RecentlyDeletedView: View {
                                     Label(T.restore, systemImage: "arrow.uturn.backward")
                                 }
                                 Button(role: .destructive) {
-                                    pendingPurge = item
+                                    purgePrompt = .one(item.id)
                                 } label: {
                                     Label(T.purgeNow, systemImage: "trash")
                                 }
@@ -74,35 +79,37 @@ struct RecentlyDeletedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(T.removeAll) { confirmPurge = true }
+                Button(T.removeAll) { purgePrompt = .all }
                     .font(Theme.Text.label)
                     .foregroundStyle(model.deletedItems.isEmpty ? Theme.inkTertiary : Theme.danger)
                     .disabled(model.deletedItems.isEmpty)
             }
         }
-        .confirmationDialog(T.deleteAllTitle,
-                            isPresented: $confirmPurge,
-                            titleVisibility: .visible) {
-            Button(T.deleteForever, role: .destructive) {
-                model.purgeAllDeleted()
-                Theme.Haptics.warning()
-            }
-            Button(T.cancel, role: .cancel) {}
-        }
-        .confirmationDialog(T.purgeForeverTitle,
-                            isPresented: Binding(get: { pendingPurge != nil },
-                                                 set: { if !$0 { pendingPurge = nil } }),
-                            titleVisibility: .visible) {
-            Button(T.deleteForever, role: .destructive) {
-                if let item = pendingPurge {
-                    model.purge(item.id)
+        .confirmationDialog(purgePrompt == .all ? T.deleteAllTitle : T.purgeForeverTitle,
+                            isPresented: Binding(get: { purgePrompt != nil },
+                                                 set: { if !$0 { purgePrompt = nil } }),
+                            titleVisibility: .visible,
+                            presenting: purgePrompt) { prompt in
+            if prompt == .all {
+                Button(T.deleteForever, role: .destructive) {
+                    model.purgeAllDeleted()
                     Theme.Haptics.warning()
+                    purgePrompt = nil
                 }
-                pendingPurge = nil
+            } else if case .one(let id) = prompt {
+                Button(T.deleteForever, role: .destructive) {
+                    model.purge(id)
+                    Theme.Haptics.warning()
+                    purgePrompt = nil
+                }
             }
-            Button(T.cancel, role: .cancel) { pendingPurge = nil }
-        } message: {
-            Text(T.purgeForeverBody)
+            Button(T.cancel, role: .cancel) { purgePrompt = nil }
+        } message: { prompt in
+            if prompt == .all {
+                Text(T.deleteAllBody)
+            } else {
+                Text(T.purgeForeverBody)
+            }
         }
         .fullScreenCover(item: $viewing) { item in
             AssetViewerView(model: model, startItem: item, items: model.deletedItems)

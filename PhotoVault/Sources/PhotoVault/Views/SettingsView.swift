@@ -316,12 +316,14 @@ struct SettingsView: View {
                 }
                 Hairline(inset: 54)
                 ActionRow(symbol: model.rehearsalRunning ? "hourglass" : "arrow.triangle.2.circlepath",
-                          title: model.rehearsalRunning ? T.archiveWorkingNow : T.rehearsal) {
+                          title: model.rehearsalRunning ? T.archiveWorkingNow : T.rehearsal,
+                          isEnabled: !model.rehearsalRunning && !model.vaultCheckRunning) {
                     Task { await model.rehearseRestore() }
                 }
                 Hairline(inset: 54)
                 ActionRow(symbol: model.vaultCheckRunning ? "hourglass" : "checkmark.shield",
-                          title: model.vaultCheckRunning ? T.archiveWorkingNow : T.vaultCheck) {
+                          title: model.vaultCheckRunning ? T.archiveWorkingNow : T.vaultCheck,
+                          isEnabled: !model.vaultCheckRunning && !model.rehearsalRunning) {
                     Task { await model.checkVault() }
                 }
             }
@@ -476,6 +478,7 @@ struct RowIcon: View {
 struct ActionRow: View {
     let symbol: String
     let title: String
+    var isEnabled: Bool = true
     let action: () -> Void
 
     var body: some View {
@@ -498,6 +501,8 @@ struct ActionRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.99))
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.55)
     }
 }
 

@@ -69,31 +69,42 @@ final class VaultVideoLoader: NSObject, AVAssetResourceLoaderDelegate {
 /// Keeps the loader alive for as long as the asset is in use: an AVURLAsset
 /// holds its resource loader delegate weakly, and a released loader means a
 /// film that stops dead in the middle.
-@MainActor
 final class VaultPlaybackRegistry {
     static let shared = VaultPlaybackRegistry()
     private var loaders: [UUID: VaultVideoLoader] = [:]
     private var assets: [UUID: AVURLAsset] = [:]
+    /// Touched from the main thread when a page settles and from the background
+    /// when one recycles, so the dictionaries are guarded, not isolated.
+    private let lock = NSLock()
 
     func asset(for item: VaultItem, reader: VaultRangeReader) -> AVURLAsset? {
-        if let existing = assets[item.id] { return existing }
+        lock.lock()
+        let existing = assets[item.id]
+        lock.unlock()
+        if let existing { return existing }
         let fileExtension = (item.originalFilename as NSString).pathExtension.lowercased()
         guard let url = VaultVideoLoader.makeURL(for: item.id, fileExtension: fileExtension) else { return nil }
         let asset = AVURLAsset(url: url)
         let loader = VaultVideoLoader(reader: reader)
         asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "com.mohamed.photovault.videoloader.delegate"))
+        lock.lock()
         loaders[item.id] = loader
         assets[item.id] = asset
+        lock.unlock()
         return asset
     }
 
     func release(_ id: UUID) {
+        lock.lock()
         assets[id] = nil
         loaders[id] = nil
+        lock.unlock()
     }
 
     func releaseAll() {
+        lock.lock()
         assets.removeAll()
         loaders.removeAll()
+        lock.unlock()
     }
 }

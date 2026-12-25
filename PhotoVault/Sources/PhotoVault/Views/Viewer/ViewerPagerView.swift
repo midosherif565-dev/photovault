@@ -101,7 +101,9 @@ final class ViewerPagerView: UIView, UIScrollViewDelegate {
             // A film that cannot open takes its scrubber with it: a live track
             // under a dead film is a lie.
             page.onVideoFailed = { [weak self] page in
-                guard let self, page === self.currentPage else { return }
+                // Only the page on screen owns the scrubber; a hidden slot
+                // failing must not take it from the film he is watching.
+                guard let self, !page.isHidden else { return }
                 self.scrubber.detach()
                 self.scrubber.isHidden = true
             }

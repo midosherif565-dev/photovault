@@ -16,8 +16,11 @@ struct ExportArchiveView: View {
     @State private var confirmation = ""
     @State private var problem: String?
 
+    /// Only a running export disables the button. Every other mistake is
+    /// explained by the guard below when he taps, which is where a person
+    /// actually looks for the reason.
     private var canExport: Bool {
-        password.count >= 8 && password == confirmation && !model.archiveWorking
+        !model.archiveWorking
     }
 
     var body: some View {
@@ -49,6 +52,12 @@ struct ExportArchiveView: View {
                         Text(problem)
                             .font(Theme.Text.caption)
                             .foregroundStyle(Theme.danger)
+                    }
+
+                    if let result = model.settingsResult {
+                        Text(result)
+                            .font(Theme.Text.caption)
+                            .foregroundStyle(Theme.inkSecondary)
                     }
 
                     PrimaryButton(title: model.archiveWorking ? T.archiveWorkingNow : T.exportArchive,
@@ -265,6 +274,10 @@ struct RecoveryCodeSheet: View {
         guard indices.count == 2, indices[1] < groups.count else { return false }
         return RecoveryCode.normalize(gateA) == RecoveryCode.normalize(groups[indices[0]])
             && RecoveryCode.normalize(gateB) == RecoveryCode.normalize(groups[indices[1]])
+    }
+
+    private func isKept(_ item: VaultItem, in group: DuplicateGroup) -> Bool {
+        (kept[group.sha256] ?? group.items.first?.id) == item.id
     }
 
     var body: some View {
@@ -502,9 +515,14 @@ struct SecurityPageView: View {
 
                 block(T.protectionDeleted,
                       T.protectionKeyDies) {
+                    // The date of the last export that actually finished, kept
+                    // across relaunches. It used to key on the sheet's URL,
+                    // which is cleared when the sheet closes.
                     line(T.archiveSection,
-                         model.archiveURL == nil ? T.protectionOff : T.protectionOn,
-                         ok: model.archiveURL != nil)
+                         model.lastArchiveExport.map {
+                             T.backupOn($0.formatted(date: .abbreviated, time: .shortened))
+                         } ?? T.backupNever,
+                         ok: model.lastArchiveExport != nil)
                 }
             }
             .padding(Theme.Space.m)
@@ -533,6 +551,8 @@ struct DuplicateReviewView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmDelete = false
+    /// Which copy of each group he wants to keep. The oldest is the default.
+    @State private var kept: [String: UUID] = [:]
 
     var body: some View {
         ScrollView {
@@ -561,21 +581,30 @@ struct DuplicateReviewView: View {
                             .font(Theme.Text.caption)
                             .foregroundStyle(Theme.inkSecondary)
                         ForEach(group.items) { item in
-                            HStack(spacing: Theme.Space.s) {
-                                Image(systemName: item.kind == .video ? "video" : "photo")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Theme.inkTertiary)
-                                Text(item.originalFilename)
-                                    .font(Theme.Text.caption)
-                                    .foregroundStyle(Theme.ink)
-                                    .lineLimit(1)
-                                Spacer(minLength: Theme.Space.s)
-                                if item.id == group.items.first?.id {
-                                    Text(T.duplicatesKeep)
-                                        .font(Theme.Text.caption)
-                                        .foregroundStyle(Theme.accent)
+                            Button {
+                                kept[group.sha256] = item.id
+                                Theme.Haptics.selection()
+                            } label: {
+                                HStack(spacing: Theme.Space.s) {
+                                    DuplicateThumb(model: model, item: item)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.originalFilename)
+                                            .font(Theme.Text.caption)
+                                            .foregroundStyle(Theme.ink)
+                                            .lineLimit(1)
+                                        Text("\(item.capturedAt.formatted(date: .abbreviated, time: .shortened)) · \(Format.bytes(item.byteSize))")
+                                            .font(Theme.Text.caption)
+                                            .foregroundStyle(Theme.inkTertiary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: Theme.Space.s)
+                                    Image(systemName: isKept(item, in: group) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(isKept(item, in: group) ? Theme.accent : Theme.inkTertiary)
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(item.originalFilename)، \(Format.bytes(item.byteSize))")
                         }
                     }
                     .padding(Theme.Space.m)
@@ -601,15 +630,49 @@ struct DuplicateReviewView: View {
                     .foregroundStyle(Theme.accent)
             }
         }
+        .onDisappear { model.clearDuplicateGroups() }
         .confirmationDialog(T.duplicateDelete, isPresented: $confirmDelete, titleVisibility: .visible) {
             Button(T.duplicateDelete, role: .destructive) {
-                let extras = model.duplicateGroups.flatMap { $0.items.dropFirst().map(\.id) }
+                let alive = Set(model.items.map(\.id))
+                let extras = model.duplicateGroups.flatMap { group -> [UUID] in
+                    let keep = kept[group.sha256] ?? group.items.first?.id
+                    return group.items.filter { $0.id != keep && alive.contains($0.id) }.map(\.id)
+                }
                 model.delete(ids: extras)
                 model.clearDuplicateGroups()
             }
             Button(T.cancel, role: .cancel) {}
         } message: {
             Text(T.duplicatesHint)
+        }
+    }
+}
+
+
+/// A small square of the real picture, so a group of five identical names is
+/// not five lines of text.
+struct DuplicateThumb: View {
+    @ObservedObject var model: AppModel
+    let item: VaultItem
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Theme.surfaceSunken)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .task(id: item.id) {
+            if let cached = model.thumbnails.cached(item.id) {
+                image = cached
+                return
+            }
+            model.thumbnails.load(item.id) { loaded in
+                if let loaded { image = loaded }
+            }
         }
     }
 }

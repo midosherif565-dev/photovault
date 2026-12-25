@@ -329,6 +329,14 @@ final class VideoScrubberView: UIView {
         reveal()
     }
 
+    /// Only the strip itself takes touches. The band is 44 pt tall for a
+    /// comfortable target, but the rest of it used to swallow the pager's swipe
+    /// and its taps, which made a strip of the film dead.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let target = track.frame.insetBy(dx: -12, dy: -14)
+        return target.contains(point)
+    }
+
     override func accessibilityIncrement() {
         step(by: 0.05)
     }

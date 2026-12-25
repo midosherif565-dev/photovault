@@ -76,6 +76,14 @@ final class VideoDurationStore {
         }
     }
 
+    /// A purged film's answer is no longer true of anything.
+    func forget(_ id: UUID) {
+        cache.removeObject(forKey: id.uuidString as NSString)
+        mutex.lock()
+        waiters[id] = nil
+        mutex.unlock()
+    }
+
     func clear() {
         cache.removeAllObjects()
         mutex.lock()
