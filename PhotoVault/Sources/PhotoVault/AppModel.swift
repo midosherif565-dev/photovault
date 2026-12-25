@@ -407,6 +407,8 @@ final class AppModel: ObservableObject {
         store?.close()
         store = nil
         clearPlaybackFiles()
+        // One surface, one player: closing the vault releases the film it holds.
+        SharedVideoPlayer.shared.recycle()
         coordinator = nil
         masterKey = nil
         thumbnails.clear()
@@ -973,29 +975,51 @@ final class AppModel: ObservableObject {
         return try? store.temporaryExport(id: item.id, fileExtension: ext)
     }
 
+    /// Starts the decrypted copy for a video before its page is reached. Same
+    /// call the page makes, started early on a background queue, so the player
+    /// opens on a file that is already there instead of waiting for a write.
+    func preparePlayback(for item: VaultItem) {
+        guard item.kind == .video else { return }
+        playbackLock.lock()
+        let known = playbackFiles[item.id]
+        playbackLock.unlock()
+        if let known, FileManager.default.fileExists(atPath: known.path) { return }
+        Task.detached(priority: .utility) { [weak self] in
+            guard let url = self?.playbackURL(for: item) else { return }
+            // Handed to the player as well, so its first frame is decoded
+            // before the page is reached.
+            await SharedVideoPlayer.shared.prewarm(url: url)
+        }
+    }
+
     /// One decrypted copy per video for as long as the vault is open. The page
     /// used to delete the file whenever it went off screen, so a swipe back and
     /// forth decrypted the same video again every time.
     private var playbackFiles: [UUID: URL] = [:]
     private let playbackLock = NSLock()
 
+    /// The whole lookup and the export are one critical section. Two callers
+    /// that both missed the cache used to decrypt the same film at the same
+    /// time, into the same file, while the poster generator was reading it.
+    /// Every caller is on a background queue, so nothing on screen waits.
     func playbackURL(for item: VaultItem) -> URL? {
         playbackLock.lock()
-        let known = playbackFiles[item.id]
-        playbackLock.unlock()
-        if let known, FileManager.default.fileExists(atPath: known.path) { return known }
+        defer { playbackLock.unlock() }
+        if let known = playbackFiles[item.id], FileManager.default.fileExists(atPath: known.path) {
+            return known
+        }
         guard let fresh = try? store?.temporaryExport(id: item.id) else { return nil }
-        playbackLock.lock()
         let stale = playbackFiles[item.id]
         playbackFiles[item.id] = fresh
-        playbackLock.unlock()
         if let stale, stale != fresh { try? FileManager.default.removeItem(at: stale) }
         return fresh
     }
 
-    /// Called when the vault closes: the decrypted copies go with it.
+    /// Called when the vault closes: the decrypted copies go with it. It never
+    /// blocks the lock screen on a decrypt that holds the lock; the store
+    /// purges the temporary directory on the next open anyway.
     func clearPlaybackFiles() {
-        playbackLock.lock()
+        guard playbackLock.`try`() else { return }
         let files = playbackFiles
         playbackFiles.removeAll()
         playbackLock.unlock()

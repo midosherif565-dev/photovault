@@ -353,7 +353,21 @@ public final class VaultStore {
         let directory = fileManager.temporaryDirectory.appendingPathComponent("VaultPlayback", isDirectory: true)
         try VaultFileProtection.ensureDirectory(directory)
         let url = directory.appendingPathComponent(id.uuidString + "." + fileExtension, isDirectory: false)
-        try exportMedia(id: id, to: url)
+        // Written to a unique scratch name and then moved into place. A second
+        // caller that missed the cache must never stream into the file the
+        // player or the poster generator is reading.
+        let scratch = directory.appendingPathComponent(id.uuidString + "-" + UUID().uuidString + "." + fileExtension,
+                                                       isDirectory: false)
+        do {
+            try exportMedia(id: id, to: scratch)
+            if fileManager.fileExists(atPath: url.path) {
+                try? fileManager.removeItem(at: url)
+            }
+            try fileManager.moveItem(at: scratch, to: url)
+        } catch {
+            try? fileManager.removeItem(at: scratch)
+            throw error
+        }
         return url
     }
 
