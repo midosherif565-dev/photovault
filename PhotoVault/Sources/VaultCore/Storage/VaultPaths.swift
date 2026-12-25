@@ -6,6 +6,13 @@ public enum VaultPathError: Error, Equatable {
 
 /// Every file the vault owns, under one directory inside the app sandbox, kept
 /// out of iCloud backup so the encrypted library really does stay on the phone.
+///
+/// The exclusion is written and then read back. A phone that refuses the flag
+/// used to look identical to one that accepted it, and the app went on saying
+/// the library was on the phone while iCloud was copying the encrypted files -
+/// with no key, so a restore would produce a vault nothing can open. The result
+/// is kept in `backupExclusionHolds` so the app can say which of the two
+/// happened instead of guessing.
 public struct VaultPaths {
     public let root: URL
 
@@ -32,22 +39,68 @@ public struct VaultPaths {
         root.appendingPathComponent("index.json", isDirectory: false)
     }
 
-    public func prepare() throws {
-        let manager = FileManager.default
-        for directory in [root, mediaDirectory, thumbnailDirectory] {
-            if !manager.fileExists(atPath: directory.path) {
-                try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-            }
-        }
-        excludeFromBackup()
+    /// Where encrypted files that nothing in the index points at are moved to.
+    /// Nothing here is ever deleted by the app: a lost index used to turn the
+    /// whole library into "orphans" and delete it.
+    public var orphansDirectory: URL {
+        root.appendingPathComponent("Orphans", isDirectory: true)
     }
 
-    /// Best effort by design: a device that refuses the flag still gets a
-    /// working vault, and the app never claims the files are backed up.
-    private func excludeFromBackup() {
-        var url = root
+    public func orphanDirectory(stamp: String) -> URL {
+        orphansDirectory.appendingPathComponent(stamp, isDirectory: true)
+    }
+
+    public func prepare() throws {
+        for directory in [root, mediaDirectory, thumbnailDirectory] {
+            try VaultFileProtection.ensureDirectory(directory)
+        }
+        applyBackupExclusion()
+    }
+
+    /// True when every path the vault owns is marked as excluded from backup.
+    /// Reading it back is the only way to know the phone accepted the flag.
+    public var backupExclusionHolds: Bool {
+        var paths = [root, mediaDirectory, thumbnailDirectory, indexFile]
+        if FileManager.default.fileExists(atPath: orphansDirectory.path) {
+            paths.append(orphansDirectory)
+        }
+        for path in paths {
+            guard FileManager.default.fileExists(atPath: path.path) else { continue }
+            if !Self.isExcluded(path) { return false }
+        }
+        return true
+    }
+
+    // MARK: - Backup exclusion
+
+    /// Best effort, then verified: a device that refuses the flag still gets a
+    /// working vault, and the app is told so it can warn instead of claiming
+    /// the library never leaves the phone.
+    private func applyBackupExclusion() {
+        for path in [root, mediaDirectory, thumbnailDirectory, orphansDirectory, indexFile] {
+            guard FileManager.default.fileExists(atPath: path.path) else { continue }
+            Self.setExcluded(path, true)
+        }
+    }
+
+    static func isExcluded(_ url: URL) -> Bool {
+        #if canImport(Darwin)
+        let values = try? url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        return values?.isExcludedFromBackup ?? false
+        #else
+        return true
+        #endif
+    }
+
+    static func setExcluded(_ url: URL, _ excluded: Bool) {
+        #if canImport(Darwin)
+        var mutable = url
         var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? url.setResourceValues(values)
+        values.isExcludedFromBackup = excluded
+        try? mutable.setResourceValues(values)
+        #else
+        _ = url
+        _ = excluded
+        #endif
     }
 }

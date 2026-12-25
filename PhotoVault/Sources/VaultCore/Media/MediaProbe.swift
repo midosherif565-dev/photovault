@@ -139,7 +139,7 @@ public enum MediaProbe {
         var width = 0
         var height = 0
 
-        creationDate = asset.creationDate
+        creationDate = asset.creationDate?.dateValue
         if let track = asset.tracks(withMediaType: .video).first {
             let size = track.naturalSize.applying(track.preferredTransform)
             width = Int(abs(size.width).rounded())

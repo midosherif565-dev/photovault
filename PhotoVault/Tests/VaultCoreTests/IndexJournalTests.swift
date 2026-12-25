@@ -68,11 +68,49 @@ final class IndexJournalTests: XCTestCase {
         XCTAssertNil(reopened.item(withID: second.id))
     }
 
-    func testACorruptLineIsReportedWithItsNumber() throws {
-        try Data("{\"op\":\"header\",\"v\":1}\nnot json\n".utf8).write(to: indexURL)
+    func testACorruptLineInTheMiddleIsReportedWithItsNumber() throws {
+        // A line that will not decode is only tolerated as the very last line,
+        // where a half written append leaves a torn tail. Anywhere else the
+        // file is damaged and the caller has to know.
+        try Data("{\"op\":\"header\",\"v\":2}\nnot json\n{\"op\":\"header\",\"v\":2}\n".utf8).write(to: indexURL)
         assertThrows(try VaultIndex(fileURL: indexURL)) { error in
             XCTAssertEqual(error as? VaultIndex.IndexError, .corruptLine(2))
         }
+    }
+
+    func testATornLastLineIsDroppedAndEverythingBeforeItIsKept() throws {
+        let index = try VaultIndex(fileURL: indexURL)
+        for position in 0..<600 {
+            try index.add(makeItem(position))
+        }
+        let good = index.count
+        // Cut the file in the middle of the last append, which is what a kill
+        // during an import leaves behind.
+        var data = try Data(contentsOf: indexURL)
+        let torn = Data("{\"op\":\"add\",\"id\":\"AAAAAAAA-".utf8)
+        data.append(torn)
+        try data.write(to: indexURL)
+
+        let reopened = try VaultIndex(fileURL: indexURL)
+        XCTAssertEqual(reopened.count, good)
+        XCTAssertFalse(reopened.recoveredFromBackup, "a torn tail is not a reason to fall back")
+        XCTAssertEqual(reopened.droppedLines, 1)
+    }
+
+    func testWithAKeyTheJournalKeepsNoFilenamesInTheClear() throws {
+        let key = SymmetricKey(size: .bits256)
+        let index = try VaultIndex(fileURL: indexURL, key: key)
+        try index.add(makeItem(7))
+        try index.compact()
+
+        let raw = try Data(contentsOf: indexURL)
+        let text = String(decoding: raw, as: UTF8.self)
+        XCTAssertFalse(text.contains("IMG_7.png"), "the filename must not be readable on disk")
+        XCTAssertFalse(text.contains("0.bin"), "the media filename must not be readable on disk")
+
+        let reopened = try VaultIndex(fileURL: indexURL, key: key)
+        XCTAssertEqual(reopened.count, 1)
+        XCTAssertEqual(reopened.allItems.first?.originalFilename, "IMG_7.png")
     }
 
     func testACorruptFileFallsBackToTheCopyTakenBeforeCompaction() throws {
@@ -87,7 +125,32 @@ final class IndexJournalTests: XCTestCase {
 
         let recovered = try VaultIndex(fileURL: indexURL)
         XCTAssertTrue(recovered.recoveredFromBackup)
-        XCTAssertGreaterThan(recovered.count, 0)
+        // Exactly the copy taken before the last fold: the first 512 items. A
+        // file with one item in it used to pass this test.
+        XCTAssertEqual(recovered.count, 512)
+        for position in 0..<512 {
+            XCTAssertTrue(recovered.allItems.contains { $0.originalFilename == "IMG_\(position).png" },
+                          "item \(position) is missing from the recovered index")
+        }
+        XCTAssertFalse(recovered.allItems.contains { $0.originalFilename == "IMG_512.png" })
+    }
+
+    func testARecoveryNeverOverwritesTheGoodCopyWithTheDamagedOne() throws {
+        let index = try VaultIndex(fileURL: indexURL)
+        for position in 0..<700 {
+            try index.add(makeItem(position))
+        }
+        let backupURL = URL(fileURLWithPath: indexURL.path + ".bak")
+        let backupBytes = try Data(contentsOf: backupURL)
+        try Data("wrecked".utf8).write(to: indexURL)
+
+        let recovered = try VaultIndex(fileURL: indexURL)
+        XCTAssertTrue(recovered.recoveredFromBackup)
+        XCTAssertEqual(try Data(contentsOf: backupURL), backupBytes,
+                       "the good copy must survive the recovery")
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertTrue(names.contains { $0.contains("index.json.corrupt-") },
+                      "the damaged file is kept, not thrown away")
     }
 
     func testWithoutABackupACorruptFileIsAnErrorNotAnEmptyVault() throws {
@@ -95,10 +158,12 @@ final class IndexJournalTests: XCTestCase {
         XCTAssertThrowsError(try VaultIndex(fileURL: indexURL))
     }
 
-    func testAFutureVersionIsRefused() throws {
+    func testAFutureVersionOpensReadOnlyInsteadOfRefusingToOpen() throws {
         try Data("{\"op\":\"header\",\"v\":99}\n".utf8).write(to: indexURL)
-        assertThrows(try VaultIndex(fileURL: indexURL)) { error in
-            XCTAssertEqual(error as? VaultIndex.IndexError, .unsupportedVersion(99))
+        let index = try VaultIndex(fileURL: indexURL)
+        XCTAssertTrue(index.isReadOnly)
+        assertThrows(try index.add(makeItem(1))) { error in
+            XCTAssertEqual(error as? VaultIndex.IndexError, .readOnly)
         }
     }
 

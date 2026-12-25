@@ -204,4 +204,18 @@ final class ImportCoordinatorTests: XCTestCase {
         try? FileManager.default.removeItem(at: request.sourceURL)
     }
 
+
+    func testTheDuplicatePathStillDeletesTheOriginalWhenTheSettingIsOn() async throws {
+        settings.deleteOriginalsAfterImport = true
+
+        _ = try await coordinator.importOne(try photoRequest(identifier: "library-same"))
+        let second = try await coordinator.importOne(try photoRequest(identifier: "library-same"))
+
+        XCTAssertTrue(second.isDuplicate)
+        XCTAssertEqual(second.deletion, .deleted,
+                       "the photo is already in the vault, so the original can go")
+        // Both passes delete it: the first because the setting is on, the
+        // second because the photo is already in the vault either way.
+        XCTAssertEqual(library.deletedIdentifierBatches, [["library-same"], ["library-same"]])
+    }
 }

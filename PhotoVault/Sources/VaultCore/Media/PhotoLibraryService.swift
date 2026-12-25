@@ -3,6 +3,24 @@ import Photos
 
 /// The only way the vault touches the phone's photo library: delete the
 /// originals it was told to delete, and save an exported copy back out.
+extension PhotoLibraryService {
+    /// Deletion needs full read-write access; "limited" cannot delete anything.
+    /// Asking at the moment the option is switched on means the prompt appears
+    /// while the person is looking at the switch that needs it, not in the
+    /// middle of the first import.
+    public static func requestDeleteAuthorization() async -> Bool {
+        #if canImport(Photos)
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if status == .authorized { return true }
+        if status == .limited || status == .denied || status == .restricted { return false }
+        let asked = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        return asked == .authorized
+        #else
+        return false
+        #endif
+    }
+}
+
 public protocol PhotoLibraryService: AnyObject {
     func requestReadWriteAccess() async -> Bool
     func deleteAssets(withIdentifiers identifiers: [String]) async throws

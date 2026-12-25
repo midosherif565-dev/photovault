@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// The list of what is in the vault, kept as a journal: one line per change,
 /// appended, never rewritten. A lookup is a dictionary hit.
@@ -8,74 +9,114 @@ import Foundation
 /// traffic. Now an add costs one line, and every 512 changes the journal is
 /// folded back into one line per item so it cannot grow without bound.
 ///
-/// The file starts with a version line, a copy is kept as `.bak` before every
-/// compaction, and a main file that cannot be read falls back to that copy
-/// instead of leaving the app with an empty vault.
+/// Three rules keep a damaged file from turning into a lost library:
+///
+///  * A line that will not decode is only tolerated as the very last line of
+///    the file, where a half written append leaves a torn tail. Anywhere else
+///    the file is treated as damaged and the copy taken before the last fold is
+///    tried instead. Everything that did decode is kept either way.
+///  * The live file is never deleted. Folding writes a new file and swaps it in
+///    with `replaceItemAt`, and the pre-fold copy is only refreshed from a file
+///    that loaded cleanly, so recovery can never overwrite the one good copy
+///    with the damaged one.
+///  * With a key, every line is encrypted except the operation and the item id.
+///    A file-level read of the container then shows that something was added,
+///    updated or removed, and nothing about what the photo is.
 public final class VaultIndex {
 
     public enum IndexError: Error, Equatable {
         case corruptLine(Int)
         case unsupportedVersion(Int)
         case unreadable
+        case readOnly
     }
 
-    public static let formatVersion = 1
+    public static let formatVersion = 2
     public static let compactionThreshold = 512
 
     private struct Entry: Codable {
-        enum Operation: String, Codable {
-            case header
-            case add
-            case update
-            case remove
-        }
-
-        var op: Operation
-        var item: VaultItem?
+        /// Kept as a string so an operation written by a newer build is a no-op
+        /// here instead of making every line in the file undecodable.
+        var op: String
         var id: UUID?
         var v: Int?
+        /// Plaintext item, for a journal written before the lines were sealed.
+        var item: VaultItem?
+        /// Sealed item, for a journal written with a key.
+        var data: Data?
 
-        init(op: Operation, item: VaultItem? = nil, id: UUID? = nil, v: Int? = nil) {
-            self.op = op
-            self.item = item
-            self.id = id
-            self.v = v
-        }
+        static let header = "header"
+        static let add = "add"
+        static let update = "update"
+        static let remove = "remove"
     }
 
     private var byID: [UUID: VaultItem] = [:]
     private let fileURL: URL
+    private let key: SymmetricKey?
+    private let cipher: VaultCipher
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var appendHandle: FileHandle?
     private var appendsSinceCompaction = 0
+    /// False once the live file is known to be damaged, so folding never
+    /// overwrites the copy taken before the last clean fold.
+    private var primaryIsTrustworthy = true
 
-    /// How many bytes this index has written since it was opened, so a test can
-    /// hold the write cost of an import to a budget instead of guessing.
     public private(set) var totalBytesWritten = 0
     public private(set) var compactionCount = 0
     public private(set) var recoveredFromBackup = false
+    /// Lines that could not be decoded and were skipped, so the app can say a
+    /// change was lost instead of silently showing a shorter library.
+    public private(set) var droppedLines = 0
+    /// A journal written by a newer build opens read-only: it is readable, and
+    /// nothing here may write to it and destroy what that build stored.
+    public private(set) var isReadOnly = false
 
-    public init(fileURL: URL) throws {
+    public init(fileURL: URL, key: SymmetricKey? = nil, cipher: VaultCipher = VaultCipher()) throws {
         self.fileURL = fileURL
+        self.key = key
+        self.cipher = cipher
         encoder.dateEncodingStrategy = .iso8601
         decoder.dateDecodingStrategy = .iso8601
 
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
-        do {
-            try loadFile(at: fileURL)
-        } catch {
-            let backup = backupURL
-            guard FileManager.default.fileExists(atPath: backup.path) else { throw error }
-            byID.removeAll()
+
+        let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
+        var primaryError: Error?
+        if size > 0 {
             do {
-                try loadFile(at: backup)
+                try loadFile(at: fileURL)
+                return
             } catch {
-                throw IndexError.unreadable
+                if case IndexError.unsupportedVersion = error {
+                    // Readable but not writable. Do not fall back to a copy:
+                    // the newer build's file is the real one.
+                    isReadOnly = true
+                    return
+                }
+                primaryError = error
             }
-            recoveredFromBackup = true
-            try compact()
         }
+
+        // The live file is empty or damaged. The copy taken before the last fold
+        // is the only other place the library exists, so it is tried before the
+        // caller is told the index is gone.
+        byID.removeAll()
+        droppedLines = 0
+        guard FileManager.default.fileExists(atPath: backupURL.path) else {
+            if let primaryError = primaryError { throw primaryError }
+            return
+        }
+        do {
+            try loadFile(at: backupURL)
+        } catch {
+            throw primaryError ?? IndexError.unreadable
+        }
+        recoveredFromBackup = true
+        primaryIsTrustworthy = false
+        preserveDamagedPrimary()
+        try compact()
     }
 
     deinit {
@@ -89,60 +130,55 @@ public final class VaultIndex {
     public func item(withID id: UUID) -> VaultItem? { byID[id] }
 
     public func add(_ item: VaultItem) throws {
+        guard !isReadOnly else { throw IndexError.readOnly }
         byID[item.id] = item
-        try append(Entry(op: .add, item: item))
+        try append(Entry(op: Entry.add, id: item.id, item: item))
     }
 
     public func update(_ item: VaultItem) throws {
+        guard !isReadOnly else { throw IndexError.readOnly }
         byID[item.id] = item
-        try append(Entry(op: .update, item: item))
+        try append(Entry(op: Entry.update, id: item.id, item: item))
     }
 
     public func remove(id: UUID) throws {
+        guard !isReadOnly else { throw IndexError.readOnly }
         byID.removeValue(forKey: id)
-        try append(Entry(op: .remove, id: id))
+        try append(Entry(op: Entry.remove, id: id))
     }
 
     /// Folds the journal into one line per item. Called on its own every 512
     /// changes, after a recovery, and before a backup.
     public func compact() throws {
+        guard !isReadOnly else { throw IndexError.readOnly }
         try? appendHandle?.close()
         appendHandle = nil
 
-        if FileManager.default.fileExists(atPath: fileURL.path) {
-            let backup = backupURL
-            try? FileManager.default.removeItem(at: backup)
-            try? FileManager.default.copyItem(at: fileURL, to: backup)
-        }
-
-        let temporaryURL = fileURL.deletingLastPathComponent()
-            .appendingPathComponent(fileURL.lastPathComponent + ".compacting")
-        try? FileManager.default.removeItem(at: temporaryURL)
-        FileManager.default.createFile(atPath: temporaryURL.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: temporaryURL)
-
         var payload = Data()
-        payload.append(try encoder.encode(Entry(op: .header, v: VaultIndex.formatVersion)))
+        payload.append(try encoder.encode(Entry(op: Entry.header, v: VaultIndex.formatVersion)))
         payload.append(0x0A)
         for item in byID.values {
-            payload.append(try encoder.encode(Entry(op: .add, item: item)))
+            payload.append(try encodeEntry(Entry(op: Entry.add, id: item.id, item: item)))
             payload.append(0x0A)
         }
-        try handle.write(contentsOf: payload)
-        try handle.synchronize()
-        try handle.close()
-        totalBytesWritten += payload.count
 
-        do {
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: temporaryURL)
-            } else {
-                try FileManager.default.moveItem(at: temporaryURL, to: fileURL)
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            // Only a file that loaded cleanly is allowed to replace the copy
+            // taken before the last fold. Otherwise a damaged live file would
+            // be copied over the one good copy, which is how a recoverable
+            // index became an unrecoverable one.
+            if primaryIsTrustworthy {
+                let backup = backupURL
+                try? FileManager.default.removeItem(at: backup)
+                try? FileManager.default.copyItem(at: fileURL, to: backup)
             }
-        } catch {
-            try? FileManager.default.removeItem(at: fileURL)
-            try FileManager.default.moveItem(at: temporaryURL, to: fileURL)
         }
+        // Written to a sibling file and renamed into place: the live index is
+        // never deleted first, so a failure here leaves the previous one whole.
+        try payload.write(to: fileURL, options: .atomic)
+        VaultFileProtection.apply(to: fileURL)
+        totalBytesWritten += payload.count
+        primaryIsTrustworthy = true
 
         appendsSinceCompaction = 0
         compactionCount += 1
@@ -153,6 +189,44 @@ public final class VaultIndex {
     private var backupURL: URL {
         fileURL.deletingLastPathComponent()
             .appendingPathComponent(fileURL.lastPathComponent + ".bak")
+    }
+
+    private var damagedURL: URL {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        return fileURL.deletingLastPathComponent()
+            .appendingPathComponent(fileURL.lastPathComponent + ".corrupt-" + stamp)
+    }
+
+    /// Keeps the damaged file instead of overwriting it, so nothing about what
+    /// happened is thrown away before someone can look at it.
+    private func preserveDamagedPrimary() {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.intValue ?? 0
+        guard size > 0 else { return }
+        try? FileManager.default.moveItem(at: fileURL, to: damagedURL)
+    }
+
+    private func encodeEntry(_ entry: Entry) throws -> Data {
+        var outbound = entry
+        if let key = key, let item = entry.item {
+            let body = try encoder.encode(item)
+            let aad = Data((entry.op + "|" + (entry.id?.uuidString ?? "")).utf8)
+            outbound.data = try cipher.seal(body, using: key, authenticating: aad)
+            outbound.item = nil
+        }
+        return try encoder.encode(outbound)
+    }
+
+    private func decodeEntry(_ data: Data) throws -> Entry {
+        let entry = try decoder.decode(Entry.self, from: data)
+        guard let sealedBody = entry.data else { return entry }
+        guard let key = key else { throw IndexError.unreadable }
+        let aad = Data((entry.op + "|" + (entry.id?.uuidString ?? "")).utf8)
+        let body = try cipher.open(sealedBody, using: key, authenticating: aad)
+        var decoded = entry
+        decoded.item = try decoder.decode(VaultItem.self, from: body)
+        return decoded
     }
 
     private func loadFile(at url: URL) throws {
@@ -170,18 +244,26 @@ public final class VaultIndex {
             return
         }
 
+        let lines = data.split(separator: 0x0A, omittingEmptySubsequences: false)
         var lineNumber = 0
         var sawHeader = false
-        for line in data.split(separator: 0x0A) {
+        for line in lines {
             lineNumber += 1
             if line.isEmpty { continue }
             let entry: Entry
             do {
-                entry = try decoder.decode(Entry.self, from: Data(line))
+                entry = try decodeEntry(Data(line))
             } catch {
+                let isLastContentLine = !lines[lineNumber...].contains { !$0.isEmpty }
+                if isLastContentLine {
+                    // A torn tail: the append was cut off. Everything before it
+                    // is still good, so it is kept and the loss is counted.
+                    droppedLines += 1
+                    break
+                }
                 throw IndexError.corruptLine(lineNumber)
             }
-            if entry.op == .header {
+            if entry.op == Entry.header {
                 let version = entry.v ?? VaultIndex.formatVersion
                 if version > VaultIndex.formatVersion {
                     throw IndexError.unsupportedVersion(version)
@@ -194,13 +276,21 @@ public final class VaultIndex {
             }
             apply(entry)
         }
+        if !sawHeader {
+            // Nothing decoded at all, and not even a header: this is a damaged
+            // file, not an empty vault.
+            throw IndexError.corruptLine(1)
+        }
     }
 
     private func append(_ entry: Entry) throws {
-        var payload = try encoder.encode(entry)
+        var payload = try encodeEntry(entry)
         payload.append(0x0A)
         let handle = try writableHandle()
         try handle.write(contentsOf: payload)
+        // The line has to be on the disk before anything is allowed to delete
+        // the original photo on the strength of it.
+        try handle.synchronize()
         totalBytesWritten += payload.count
         appendsSinceCompaction += 1
         if appendsSinceCompaction >= VaultIndex.compactionThreshold {
@@ -212,11 +302,13 @@ public final class VaultIndex {
         if let handle = appendHandle { return handle }
         if !FileManager.default.fileExists(atPath: fileURL.path) {
             FileManager.default.createFile(atPath: fileURL.path, contents: nil)
-            let header = try encoder.encode(Entry(op: .header, v: VaultIndex.formatVersion))
+            VaultFileProtection.apply(to: fileURL)
+            let header = try encodeEntry(Entry(op: Entry.header, v: VaultIndex.formatVersion))
             let handle = try FileHandle(forWritingTo: fileURL)
             var payload = header
             payload.append(0x0A)
             try handle.write(contentsOf: payload)
+            try handle.synchronize()
             totalBytesWritten += payload.count
             appendHandle = handle
             return handle
@@ -229,11 +321,13 @@ public final class VaultIndex {
 
     private func apply(_ entry: Entry) {
         switch entry.op {
-        case .add, .update:
+        case Entry.add, Entry.update:
             if let item = entry.item { byID[item.id] = item }
-        case .remove:
+        case Entry.remove:
             if let id = entry.id { byID.removeValue(forKey: id) }
-        case .header:
+        default:
+            // An operation this build does not know about is skipped, never an
+            // error: a newer build writing one must not cost the whole journal.
             break
         }
     }

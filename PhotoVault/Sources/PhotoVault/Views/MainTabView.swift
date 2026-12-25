@@ -62,7 +62,7 @@ struct MainTabView: View {
 
             VStack(spacing: Theme.Space.s) {
                 if let progress = model.importProgress {
-                    ImportToast(progress: progress)
+                    ImportToast(progress: progress, onCancel: { model.cancelImport() })
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 TabBar(selection: $tab)
@@ -131,6 +131,7 @@ struct TabBar: View {
 
 struct ImportToast: View {
     let progress: ImportProgress
+    var onCancel: () -> Void = {}
 
     private var fraction: Double {
         guard progress.total > 0 else { return 0 }
@@ -155,9 +156,20 @@ struct ImportToast: View {
                 .foregroundStyle(Theme.ink)
 
             Spacer(minLength: 0)
+
+            // Forty videos used to be unstoppable once they started.
+            Button(action: onCancel) {
+                Text("إلغاء")
+                    .font(Theme.Text.label)
+                    .foregroundStyle(Theme.accent)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("إلغاء الاستيراد")
         }
         .padding(.horizontal, Theme.Space.m)
-        .frame(height: 46)
+        .frame(minHeight: 46)
         .frame(maxWidth: 320)
         .background(GlassPill())
         .padding(.horizontal, Theme.Space.xl)

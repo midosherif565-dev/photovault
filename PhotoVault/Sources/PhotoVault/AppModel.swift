@@ -16,8 +16,25 @@ struct MonthSection: Identifiable, Equatable {
     let items: [VaultItem]
 }
 
-enum VaultBootstrapError: Error {
-    case masterKeyMissing
+enum VaultOpenError: Error {
+    /// Files are in the vault but the key that opens them is not on the phone.
+    case keyMissingWithMedia
+    /// The key on the phone does not open the files that are there.
+    case keyMismatch
+    /// The index is empty while Media is not: a lost index, not an empty vault.
+    case indexLost
+}
+
+struct VaultSnapshot {
+    let paths: VaultPaths
+    let backupExclusionHolds: Bool
+}
+
+struct OpenedVault {
+    let store: VaultStore
+    let report: VaultStore.ReconcileReport
+    let droppedLines: Int
+    let readOnly: Bool
 }
 
 /// Holds the vault for the running app: the lock, the lists the screens draw,
@@ -40,6 +57,15 @@ final class AppModel: ObservableObject {
     @Published private(set) var startupFailure: String?
     @Published private(set) var isReady = false
     @Published private(set) var isBusy = false
+    /// The stored key does not open the stored files. Nothing may be written
+    /// while this is set: a new import would be encrypted with a key no record
+    /// points at, and the library would hold two kinds of file.
+    @Published private(set) var keyMismatch = false
+    /// What the last open moved aside or dropped, in words, for the banner.
+    @Published private(set) var reconcileNotice: String?
+    /// Set when the phone refused the "keep out of iCloud" flag on some path.
+    @Published private(set) var backupExclusionWarning = false
+    @Published var savedNotice: String?
     @Published private(set) var biometricsAvailable = false
     @Published private(set) var biometricsEnabled = false
     @Published var errorMessage: String?
@@ -54,6 +80,10 @@ final class AppModel: ObservableObject {
     private var coordinator: ImportCoordinator?
     private var reloadGeneration = 0
     private var didBootstrap = false
+    private var paths: VaultPaths?
+    /// The unwrapped master key, held only while the vault is open.
+    private var masterKey: SymmetricKey?
+    private var cancelRequested = false
 
     init() {
         let settings = VaultSettings()
@@ -76,21 +106,14 @@ final class AppModel: ObservableObject {
         guard !didBootstrap else { return }
         didBootstrap = true
 
-        let result: Result<VaultStore, Error> = await withCheckedContinuation { (continuation: CheckedContinuation<Result<VaultStore, Error>, Never>) in
+        let result: Result<VaultSnapshot, Error> = await withCheckedContinuation { (continuation: CheckedContinuation<Result<VaultSnapshot, Error>, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let paths = try VaultPaths.applicationDefault()
-                    let index = try VaultIndex(fileURL: paths.indexFile)
-                    let keyring = VaultKeyring(store: KeychainKeyStore())
-                    // A vault that already holds something must have its key.
-                    // Making a new one here would leave every photo unreadable,
-                    // so this asks for the key without creating it.
-                    guard let key = try keyring.masterKey(createIfMissing: index.count == 0) else {
-                        throw VaultBootstrapError.masterKeyMissing
-                    }
-                    let store = try VaultStore(paths: paths, index: index, key: key)
-                    store.reconcile()
-                    continuation.resume(returning: .success(store))
+                    try paths.prepare()
+                    let snapshot = VaultSnapshot(paths: paths,
+                                                 backupExclusionHolds: paths.backupExclusionHolds)
+                    continuation.resume(returning: .success(snapshot))
                 } catch {
                     continuation.resume(returning: .failure(error))
                 }
@@ -98,16 +121,11 @@ final class AppModel: ObservableObject {
         }
 
         switch result {
-        case .success(let store):
+        case .success(let snapshot):
             await MainActor.run {
-                self.store = store
-                self.coordinator = ImportCoordinator(store: store, settings: settings, library: library)
-                self.thumbnails.provider = { [weak store] identifier in
-                    try? store?.readThumbnail(id: identifier)
-                }
+                self.paths = snapshot.paths
+                self.backupExclusionWarning = !snapshot.backupExclusionHolds
                 self.isReady = true
-                self.reload()
-                self.purgeExpired()
             }
         case .failure(let error):
             let message = Self.message(for: error)
@@ -115,20 +133,173 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Opens the vault once a key is in hand. The index and every file stay
+    /// shut until then: nothing is decrypted, replayed or swept while the lock
+    /// screen is still up.
+    private func openVault(with key: SymmetricKey) async {
+        let result: Result<OpenedVault, Error> = await withCheckedContinuation { (continuation: CheckedContinuation<Result<OpenedVault, Error>, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let paths = try self.paths ?? VaultPaths.applicationDefault()
+                    try paths.prepare()
+                    let index = try VaultIndex(fileURL: paths.indexFile, key: key)
+                    let mediaFiles = (try? FileManager.default.contentsOfDirectory(atPath: paths.mediaDirectory.path).count) ?? 0
+                    // An index with nothing in it over a Media folder with
+                    // files in it is a lost index, not an empty vault.
+                    if index.count == 0 && mediaFiles > 0 {
+                        throw VaultOpenError.indexLost
+                    }
+                    let store = try VaultStore(paths: paths, index: index, key: key)
+                    if store.items(includeDeleted: true).first != nil {
+                        do {
+                            try store.checkKey()
+                        } catch {
+                            throw VaultOpenError.keyMismatch
+                        }
+                    }
+                    let report = store.reconcile()
+                    let opened = OpenedVault(store: store,
+                                             report: report,
+                                             droppedLines: index.droppedLines,
+                                             readOnly: index.isReadOnly)
+                    continuation.resume(returning: .success(opened))
+                } catch {
+                    continuation.resume(returning: .failure(error))
+                }
+            }
+        }
+
+        switch result {
+        case .success(let opened):
+            await MainActor.run {
+                self.store = opened.store
+                self.masterKey = key
+                self.coordinator = ImportCoordinator(store: opened.store, settings: settings, library: library)
+                self.thumbnails.provider = { [weak openedStore = opened.store] identifier in
+                    try? openedStore?.readThumbnail(id: identifier)
+                }
+                self.keyMismatch = false
+                self.startupFailure = nil
+                self.reconcileNotice = Self.reconcileText(opened)
+                self.isReady = true
+                self.reload()
+                self.purgeExpired()
+            }
+        case .failure(let error):
+            let message = Self.message(for: error)
+            await MainActor.run {
+                if case VaultOpenError.keyMismatch = error { self.keyMismatch = true }
+                self.startupFailure = message
+                self.lock.lock()
+                self.lockState = self.lock.state
+            }
+        }
+    }
+
+    /// The master key for this passcode, or a clear error when there is none to
+    /// be had. A new key is made only for a vault that is genuinely empty: no
+    /// wrapped key, no index, nothing in Media.
+    private func resolveKey(passcode: String) async throws -> SymmetricKey {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<SymmetricKey, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let keyring = VaultKeyring(store: KeychainKeyStore(), wrapped: KeychainWrappedKeyStore())
+                    let paths = try self.paths ?? VaultPaths.applicationDefault()
+                    let mediaFiles = (try? FileManager.default.contentsOfDirectory(atPath: paths.mediaDirectory.path).count) ?? 0
+                    let hasIndex = FileManager.default.fileExists(atPath: paths.indexFile.path)
+
+                    if let key = try keyring.unwrapKey(passcode: passcode) {
+                        continuation.resume(returning: key)
+                        return
+                    }
+                    if try keyring.hasWrappedKey() {
+                        continuation.resume(throwing: VaultOpenError.keyMismatch)
+                        return
+                    }
+                    guard mediaFiles == 0 && !hasIndex else {
+                        continuation.resume(throwing: VaultOpenError.keyMissingWithMedia)
+                        return
+                    }
+                    continuation.resume(returning: try keyring.createWrappedKey(passcode: passcode))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private func rewrapKey(_ key: SymmetricKey, passcode: String) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let keyring = VaultKeyring(store: KeychainKeyStore(), wrapped: KeychainWrappedKeyStore())
+                    try keyring.rewrapKey(key, passcode: passcode)
+                    continuation.resume(returning: ())
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// Everything that must stop the moment the vault closes.
+    func closeVault() {
+        store = nil
+        coordinator = nil
+        masterKey = nil
+        thumbnails.clear()
+        items = []
+        deletedItems = []
+        photoItems = []
+        videoItems = []
+        favoriteItems = []
+        sections = []
+        let directory = FileManager.default.temporaryDirectory
+        DispatchQueue.global(qos: .utility).async {
+            for name in ["VaultPlayback", "VaultImport"] {
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent(name, isDirectory: true))
+            }
+        }
+    }
+
+    private static func reconcileText(_ opened: OpenedVault) -> String? {
+        var parts: [String] = []
+        if opened.report.quarantinedFiles > 0 {
+            parts.append("\(opened.report.quarantinedFiles) ملف مشفّر مش موجود في الفهرس اتحفظ في مجلد Orphans، ماتمسحش.")
+        }
+        if opened.report.refusedBecauseIndexIsEmpty {
+            parts.append("الفهرس فاضي والملفات موجودة، فالتطبيق وقف التنظيف بدل ما يمسح حاجة. الصور زي ما هي.")
+        }
+        if opened.report.recordsWithoutFiles > 0 {
+            parts.append("\(opened.report.recordsWithoutFiles) سجل كان ملفه مش موجود فاتشال من الفهرس.")
+        }
+        if opened.droppedLines > 0 {
+            parts.append("\(opened.droppedLines) سطر في الفهرس كان ناقص واتخطى، والباقي اتحفظ.")
+        }
+        if opened.readOnly {
+            parts.append("الخزنة دي معمولة بنسخة أحدث من التطبيق، فهي مفتوحة للقراءة بس ومفيش أي كتابة عليها.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
     private static func message(for error: Error) -> String {
-        if let error = error as? VaultBootstrapError {
+        if let error = error as? VaultOpenError {
             switch error {
-            case .masterKeyMissing:
-                return "This vault has photos in it, but the key that opens them is not on this phone any more. Nothing was deleted. Reinstalling with the same Apple ID is the only way back."
+            case .keyMissingWithMedia:
+                return "الخزنة فيها ملفات، بس المفتاح اللي بيفتحها مش على التليفون. مفيش حاجة اتمسحت. جرّب تاني، أو صدّر الملفات المشفرة."
+            case .keyMismatch:
+                return "المفتاح الموجود مش بيفتح الملفات اللي في الخزنة. التطبيق قفل الكتابة عشان مايخلطش مفاتيح، والصور زي ما هي."
+            case .indexLost:
+                return "ملف الفهرس ضاع أو اتقطع، والملفات المشفرة موجودة. مفيش حاجة اتمسحت: التطبيق وقف بدل ما يعتبرهم ملفات يتيمة."
             }
         }
         if let error = error as? VaultPathError {
             switch error {
             case .applicationSupportUnavailable:
-                return "The app could not reach its own storage, so the vault was not opened."
+                return "التطبيق مش قادر يوصل للتخزين بتاعه، فالخزنة ماتفتحتش."
             }
         }
-        return "The vault could not be opened. \(error)"
+        return "الخزنة ماتفتحتش. \(error)"
     }
 
     private func purgeExpired() {
@@ -147,10 +318,19 @@ final class AppModel: ObservableObject {
                 continuation.resume(returning: self.lock.unlock(passcode: passcode))
             }
         }
-        await MainActor.run {
-            if case .success = result {
-                self.lockState = .unlocked
-                self.reload()
+        guard case .success = result else {
+            await MainActor.run { self.lockState = self.lock.state }
+            return result
+        }
+        do {
+            let key = try await resolveKey(passcode: passcode)
+            await openVault(with: key)
+            await MainActor.run { self.lockState = self.lock.state }
+        } catch {
+            let message = Self.message(for: error)
+            await MainActor.run {
+                self.startupFailure = message
+                self.lockState = self.lock.state
             }
         }
         return result
@@ -172,6 +352,14 @@ final class AppModel: ObservableObject {
             self.biometricsEnabled = self.lock.biometricsEnabled
         }
         if let failure = failure { throw failure }
+        // The first passcode is also what wraps the master key, so the vault is
+        // opened with it right away instead of waiting for the next unlock.
+        do {
+            let key = try await resolveKey(passcode: passcode)
+            await openVault(with: key)
+        } catch {
+            await MainActor.run { self.startupFailure = Self.message(for: error) }
+        }
         reload()
     }
 
@@ -188,12 +376,17 @@ final class AppModel: ObservableObject {
         }
         await MainActor.run { self.lockState = self.lock.state }
         if let failure = failure { throw failure }
+        // The same master key, wrapped under the new passcode. Without this the
+        // vault would stop opening the moment the passcode changed.
+        if let key = masterKey {
+            try await rewrapKey(key, passcode: new)
+        }
     }
 
     func lockNow() {
         lock.lock()
         lockState = lock.state
-        thumbnails.clear()
+        closeVault()
     }
 
     var hasPasscode: Bool {
@@ -210,21 +403,59 @@ final class AppModel: ObservableObject {
         set { settings.deleteOriginalsAfterImport = newValue; objectWillChange.send() }
     }
 
+    /// Turning the switch on asks for the permission it needs right then, and
+    /// turns itself back off with a reason if the answer cannot delete.
+    func setDeleteOriginals(_ enabled: Bool) async {
+        guard enabled else {
+            deleteOriginalsAfterImport = false
+            return
+        }
+        let allowed = await PhotoLibraryService.requestDeleteAuthorization()
+        await MainActor.run {
+            self.deleteOriginalsAfterImport = allowed
+            if !allowed {
+                self.errorMessage = "مقدرناش ناخد صلاحية تعديل الصور، فحذف الأصل مقفول. لو عايزه: Settings > Photos > Photo Vault > Full Access."
+            }
+        }
+    }
+
     func setBiometrics(_ enabled: Bool) {
         settings.biometricsEnabled = enabled
         lock.setBiometricsEnabled(enabled)
         biometricsEnabled = lock.biometricsEnabled
+        let key = masterKey
+        DispatchQueue.global(qos: .utility).async {
+            let keyring = VaultKeyring(store: KeychainKeyStore(),
+                                       wrapped: KeychainWrappedKeyStore(),
+                                       biometric: KeychainBiometricKeyStore())
+            if enabled, let key = key {
+                try? keyring.saveBiometricCopy(key)
+            } else if !enabled {
+                try? keyring.deleteBiometricCopy()
+            }
+        }
     }
 
     func unlockWithBiometrics() async {
         guard biometricsEnabled else { return }
-        if await Biometrics.authenticate(reason: "Unlock your photo vault") {
-            await MainActor.run {
-                self.lock.unlockAfterBiometricSuccess()
-                self.lockState = self.lock.state
-                self.reload()
+        guard await Biometrics.authenticate(reason: "افتح خزنة الصور") else { return }
+        let key: SymmetricKey? = await withCheckedContinuation { (continuation: CheckedContinuation<SymmetricKey?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let keyring = VaultKeyring(store: KeychainKeyStore(),
+                                           wrapped: KeychainWrappedKeyStore(),
+                                           biometric: KeychainBiometricKeyStore())
+                continuation.resume(returning: try? keyring.loadBiometricCopy())
             }
         }
+        guard let key = key else {
+            await MainActor.run { self.errorMessage = "Face ID مش قادر يفتح الخزنة، اكتب الكود." }
+            return
+        }
+        await MainActor.run {
+            self.lock.unlockAfterBiometricSuccess()
+            self.lockState = self.lock.state
+        }
+        await openVault(with: key)
     }
 
     func handleScenePhase(_ phase: ScenePhase) {
@@ -235,7 +466,7 @@ final class AppModel: ObservableObject {
         case .active:
             if lock.noteWillEnterForeground(autoLockAfter: settings.autoLockSeconds) {
                 lockState = .locked
-                thumbnails.clear()
+                closeVault()
             }
         default:
             break
@@ -290,41 +521,37 @@ final class AppModel: ObservableObject {
         items.reduce(0) { $0 + $1.byteSize } + deletedItems.reduce(0) { $0 + $1.byteSize }
     }
 
-    func toggleFavorite(_ id: UUID) {
-        guard let store = store, let item = store.item(withID: id) else { return }
-        do {
-            try store.setFavorite(!item.isFavorite, id: id)
-            reload()
-        } catch {
-            errorMessage = "Could not update that photo."
+    /// These run off the main thread. Every 512 changes the journal folds
+    /// itself, which rewrites tens of megabytes at 40,000 items: doing that on
+    /// the main thread froze the grid every time a favourite was tapped.
+    private func mutate(_ work: @escaping (VaultStore) throws -> Void, failure: String) {
+        guard let store = store else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try work(store)
+                DispatchQueue.main.async { self.reload() }
+            } catch {
+                DispatchQueue.main.async { self.errorMessage = failure }
+            }
         }
+    }
+
+    func toggleFavorite(_ id: UUID) {
+        guard let item = store?.item(withID: id) else { return }
+        let target = !item.isFavorite
+        mutate({ try $0.setFavorite(target, id: id) }, failure: "مقدرتش أحدّث الصورة.")
     }
 
     func delete(_ id: UUID) {
-        do {
-            try store?.moveToRecentlyDeleted(id: id)
-            reload()
-        } catch {
-            errorMessage = "Could not delete that photo."
-        }
+        mutate({ try $0.moveToRecentlyDeleted(id: id) }, failure: "مقدرتش أحذف الصورة.")
     }
 
     func restore(_ id: UUID) {
-        do {
-            try store?.restore(id: id)
-            reload()
-        } catch {
-            errorMessage = "Could not restore that photo."
-        }
+        mutate({ try $0.restore(id: id) }, failure: "مقدرتش أرجّع الصورة.")
     }
 
     func purge(_ id: UUID) {
-        do {
-            try store?.purge(id: id)
-            reload()
-        } catch {
-            errorMessage = "Could not remove that photo."
-        }
+        mutate({ try $0.purge(id: id) }, failure: "مقدرتش أمسح الصورة نهائي.")
     }
 
     func mediaData(for id: UUID) -> Data? {
@@ -340,8 +567,12 @@ final class AppModel: ObservableObject {
         Task {
             do {
                 try await coordinator.exportToLibrary(id: id)
+                await MainActor.run {
+                    self.savedNotice = "اتحفظت في Photos."
+                    Haptics.success()
+                }
             } catch {
-                await MainActor.run { self.errorMessage = "Could not save that item back to Photos." }
+                await MainActor.run { self.errorMessage = "مقدرتش أحفظ العنصر في Photos." }
             }
         }
     }
@@ -351,19 +582,27 @@ final class AppModel: ObservableObject {
     func handlePickedItems(_ picks: [PhotosPickerItem]) async {
         guard let coordinator = coordinator, !picks.isEmpty else { return }
         let total = picks.count
-        await MainActor.run { self.importProgress = ImportProgress(done: 0, total: total) }
+        cancelRequested = false
+        await MainActor.run {
+            self.isBusy = true
+            self.importProgress = ImportProgress(done: 0, total: total)
+        }
 
         var failed = 0
         var originalsKept = 0
         var livePhotos = 0
         var duplicates = 0
+        var imported = 0
 
         for (position, pick) in picks.enumerated() {
+            // Cancelling stops after the item in hand, so nothing is left half
+            // written and the count of what went in is exact.
+            if cancelRequested { break }
             do {
                 if let request = try await AppModel.makeRequest(from: pick) {
                     defer { try? FileManager.default.removeItem(at: request.sourceURL) }
                     let outcome = try await coordinator.importOne(request)
-                    if outcome.isDuplicate { duplicates += 1 }
+                    if outcome.isDuplicate { duplicates += 1 } else { imported += 1 }
                     switch outcome.deletion {
                     case .failed: originalsKept += 1
                     case .skippedLivePhoto: livePhotos += 1
@@ -377,17 +616,145 @@ final class AppModel: ObservableObject {
             await MainActor.run { self.importProgress = progress }
         }
 
+        let cancelled = cancelRequested
         await MainActor.run {
             self.importProgress = nil
+            self.isBusy = false
+            self.cancelRequested = false
             self.reload()
-            var lines: [String] = []
-            if failed > 0 { lines.append("\(failed) could not be imported. Your originals are still in Photos.") }
-            if originalsKept > 0 { lines.append("\(originalsKept) originals were left in Photos because the library refused to delete them.") }
-            if livePhotos > 0 { lines.append("\(livePhotos) Live Photos were kept in Photos on purpose: the vault holds the still, and deleting the original would take the video half with it.") }
-            if duplicates > 0 { lines.append("\(duplicates) were already in the vault and were skipped.") }
-            if !lines.isEmpty {
-                self.errorMessage = lines.joined(separator: " ")
+            if imported > 0 {
+                self.noticeMessage = "\(imported) اتضافوا للخزنة."
             }
+            var problems: [String] = []
+            if cancelled { problems.append("الاستيراد اتوقف. اللي دخل قبل كده اتحفظ كله.") }
+            if failed > 0 { problems.append("\(failed) ماتقدروش يتستوردوا، والأصل بتاعهم لسه في Photos.") }
+            if originalsKept > 0 { problems.append("\(originalsKept) أصل فضل في Photos لأن المكتبة رفضت تمسحه.") }
+            if livePhotos > 0 { problems.append("\(livePhotos) Live Photo فضل في Photos عن قصد: الخزنة بتحتفظ بالصورة، ومسح الأصل بياخد الفيديو معاه.") }
+            if duplicates > 0 { problems.append("\(duplicates) كانوا موجودين في الخزنة قبل كده فاتخطوا.") }
+            if !problems.isEmpty {
+                self.errorMessage = problems.joined(separator: " ")
+            }
+        }
+    }
+
+    /// Stops a running import after the item in hand.
+    func cancelImport() {
+        guard isBusy else { return }
+        cancelRequested = true
+    }
+
+    /// Saves every item back to Photos, one at a time, and says how many made
+    /// it. Without this the only copy of a photo is inside the app.
+    func exportAllToLibrary() async {
+        guard let coordinator = coordinator else { return }
+        let all = items
+        guard !all.isEmpty else { return }
+        await MainActor.run { self.isBusy = true }
+        var saved = 0
+        for item in all {
+            do {
+                try await coordinator.exportToLibrary(id: item.id)
+                saved += 1
+            } catch {
+                continue
+            }
+        }
+        await MainActor.run {
+            self.isBusy = false
+            self.noticeMessage = "\(saved) من \(all.count) اتحفظوا في Photos."
+            Haptics.success()
+        }
+    }
+
+    // MARK: - Backup
+
+    /// The vault is already encrypted on disk, so the backup is the vault
+    /// folder plus the wrapped key envelope: still useless without the
+    /// passcode, and enough to restore on a new phone.
+    @Published private(set) var backupURL: URL?
+
+    func makeBackupFolder() async {
+        guard let paths = paths else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmm"
+        let name = "PhotoVault-backup-" + formatter.string(from: Date())
+        let target = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(name, isDirectory: true)
+
+        let envelope: WrappedKeyEnvelope? = await withCheckedContinuation { (continuation: CheckedContinuation<WrappedKeyEnvelope?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let keyring = VaultKeyring(store: KeychainKeyStore(), wrapped: KeychainWrappedKeyStore())
+                continuation.resume(returning: (try? KeychainWrappedKeyStore().loadEnvelope()) ?? (try? keyring.hasWrappedKey()).map { _ in nil })
+            }
+        }
+
+        let built: URL? = await withCheckedContinuation { (continuation: CheckedContinuation<URL?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true, attributes: nil)
+                    for folder in [paths.mediaDirectory, paths.thumbnailDirectory] {
+                        let destination = target.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
+                        try? FileManager.default.copyItem(at: folder, to: destination)
+                    }
+                    if FileManager.default.fileExists(atPath: paths.indexFile.path) {
+                        try? FileManager.default.copyItem(at: paths.indexFile,
+                                                          to: target.appendingPathComponent("index.json"))
+                    }
+                    if let envelope = envelope, let data = try? JSONEncoder().encode(envelope) {
+                        try? data.write(to: target.appendingPathComponent("key-envelope.json"))
+                    }
+                    let note = "This is the encrypted Photo Vault. The files cannot be opened without the passcode. Keep it somewhere safe."
+                    try? note.write(to: target.appendingPathComponent("README.txt"), atomically: true, encoding: .utf8)
+                    continuation.resume(returning: target)
+                } catch {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+        await MainActor.run {
+            self.backupURL = built
+            if built == nil {
+                self.errorMessage = "مقدرناش نجهّز النسخة الاحتياطية."
+            }
+        }
+    }
+
+    // MARK: - Recovery
+
+    var vaultFolderURL: URL? {
+        paths?.root
+    }
+
+    func clearStartupFailure() {
+        startupFailure = nil
+        keyMismatch = false
+    }
+
+    /// Moves the whole vault folder aside instead of deleting it, so a reset is
+    /// always reversible by hand and never destroys the encrypted files.
+    func abandonVault() async throws {
+        let paths = try self.paths ?? VaultPaths.applicationDefault()
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let target = paths.root.deletingLastPathComponent()
+            .appendingPathComponent("Vault-abandoned-" + formatter.string(from: Date()), isDirectory: true)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try FileManager.default.moveItem(at: paths.root, to: target)
+                    continuation.resume(returning: ())
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+        await MainActor.run {
+            self.closeVault()
+            self.startupFailure = nil
+            self.keyMismatch = false
+            self.reconcileNotice = nil
         }
     }
 

@@ -228,7 +228,7 @@ final class VaultStoreTests: XCTestCase {
         XCTAssertNil(store.existingItem(sourceIdentifier: "library-43"))
     }
 
-    func testReconcileSweepsFilesNothingPointsAt() throws {
+    func testReconcileQuarantinesFilesNothingPointsAtInsteadOfDeletingThem() throws {
         let store = try Fixture.makeStore(directory: directory)
         let kept = try store.importMedia(Data([5]), kind: .photo,
                                          originalFilename: "kept", capturedAt: Date())
@@ -236,9 +236,85 @@ final class VaultStoreTests: XCTestCase {
         try Data([0, 1, 2]).write(to: orphanURL)
 
         let report = store.reconcile()
-        XCTAssertEqual(report.orphanFilesRemoved, 1)
+        XCTAssertEqual(report.quarantinedFiles, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: orphanURL.path))
+        let quarantine = try XCTUnwrap(report.quarantineDirectory)
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: quarantine.appendingPathComponent("orphan.bin").path),
+            "the file is moved aside, never deleted")
         XCTAssertNotNil(store.item(withID: kept.id))
+    }
+
+    func testReconcileRefusesToSweepWhenTheIndexIsEmptyButMediaIsNot() throws {
+        let store = try Fixture.makeStore(directory: directory)
+        for index in 0..<700 {
+            try store.importMedia(Data([UInt8(index % 251)]), kind: .photo,
+                                  originalFilename: "IMG_\(index).png", capturedAt: Date())
+        }
+        // A lost or truncated index looks exactly like an empty one, so the
+        // sweep must not treat a full Media folder as a folder of orphans.
+        let emptyIndexStore = try VaultStore(paths: store.paths,
+                                             index: try VaultIndex(fileURL: store.paths.indexFile.appendingPathExtension("missing")),
+                                             key: SymmetricKey(size: .bits256))
+        let report = emptyIndexStore.reconcile()
+        XCTAssertTrue(report.refusedBecauseIndexIsEmpty)
+        XCTAssertEqual(report.quarantinedFiles, 0)
+        let files = try FileManager.default.contentsOfDirectory(atPath: store.paths.mediaDirectory.path)
+        XCTAssertEqual(files.count, 700, "not one encrypted file may be moved or deleted")
+    }
+
+    func testADeletedItemDoesNotBlockImportingTheSamePhotoAgain() throws {
+        let store = try Fixture.makeStore(directory: directory)
+        let first = try store.importMedia(Data([9]), kind: .photo,
+                                          originalFilename: "one", capturedAt: Date(),
+                                          sourceIdentifier: "library-77")
+        try store.moveToRecentlyDeleted(id: first.id)
+        XCTAssertNil(store.existingItem(sourceIdentifier: "library-77"),
+                     "a photo in Recently Deleted is not 'already in the vault'")
+        let second = try store.importMedia(Data([9]), kind: .photo,
+                                           originalFilename: "one", capturedAt: Date(),
+                                           sourceIdentifier: "library-77")
+        XCTAssertNotEqual(first.id, second.id)
+        XCTAssertEqual(store.items().count, 1)
+    }
+
+    func testPurgeTemporaryExportsRemovesTheDecryptedCopy() throws {
+        let store = try Fixture.makeStore(directory: directory)
+        let item = try store.importMedia(Data(repeating: 7, count: 4_000), kind: .video,
+                                         originalFilename: "clip.mov", capturedAt: Date())
+        let url = try store.temporaryExport(id: item.id, fileExtension: "mov")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        store.purgeTemporaryExports()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path))
+    }
+
+    func testVerifyItemRejectsAFileThatWasChangedOnDisk() throws {
+        let store = try Fixture.makeStore(directory: directory)
+        let item = try store.importMedia(Data(repeating: 3, count: 8_000), kind: .photo,
+                                         originalFilename: "a.png", capturedAt: Date())
+        try store.verifyItem(id: item.id)
+
+        let url = store.paths.mediaDirectory.appendingPathComponent(item.mediaFilename)
+        var bytes = try Data(contentsOf: url)
+        let middle = bytes.count / 2
+        bytes[middle] ^= 0xFF
+        try bytes.write(to: url)
+        assertThrows(try store.verifyItem(id: item.id)) { error in
+            XCTAssertEqual(error as? VaultStore.StoreError, .verificationFailed)
+        }
+    }
+
+    func testImportMediaLeavesNoPlaintextCopyBehind() throws {
+        let store = try Fixture.makeStore(directory: directory)
+        let before = Set(try FileManager.default.contentsOfDirectory(
+            atPath: FileManager.default.temporaryDirectory.path))
+        try store.importMedia(Data(repeating: 1, count: 3_000), kind: .photo,
+                              originalFilename: "a.png", capturedAt: Date())
+        let after = Set(try FileManager.default.contentsOfDirectory(
+            atPath: FileManager.default.temporaryDirectory.path))
+        XCTAssertTrue(after.subtracting(before).filter { $0.hasPrefix("vault-import-") }.isEmpty,
+                      "the import must not write the photo to a temporary file first")
     }
 
     func testReconcileDropsRecordsWhoseFileIsGone() throws {

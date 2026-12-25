@@ -1,7 +1,10 @@
 import Foundation
 
 public enum PasscodeRule {
-    public static let requiredDigits = 6
+    /// Eight digits, not six. A six digit code is a million candidates, which a
+    /// determined person with the stored verifier can walk through; eight makes
+    /// that a hundred times more expensive on top of the hash cost.
+    public static let requiredDigits = 8
 
     public static func isValid(_ passcode: String) -> Bool {
         guard passcode.count == requiredDigits else { return false }
@@ -13,15 +16,20 @@ public enum LockError: Error, Equatable {
     case weakPasscode
     case wrongCurrentPasscode
     case cannotStorePasscode
+    case lockedOut(until: Date)
 }
 
 /// The lock in front of the vault: whether a passcode is set, whether the app
 /// is open, how many tries are left, and when the keypad opens again.
 ///
 /// Two things here are deliberately not just in memory. The failed attempt
-/// count and the lockout deadline are written to a store outside the process,
-/// so killing the app is not a way to get five fresh guesses; and the wait
-/// grows with each lockout: a minute, five, fifteen, an hour.
+/// count and the wait are written to a store outside the process, so killing
+/// the app is not a way to get five fresh guesses; and the wait grows with each
+/// lockout: a minute, five, fifteen, an hour.
+///
+/// The wait is measured on the monotonic clock. Comparing wall-clock dates let
+/// anyone clear a lockout by moving the phone's clock forward, and let an
+/// auto-lock be skipped by moving it back.
 public final class LockController {
 
     public enum State: Equatable {
@@ -42,12 +50,14 @@ public final class LockController {
 
     public private(set) var state: State
     public private(set) var failedAttempts: Int = 0
-    public private(set) var lockoutUntil: Date?
     public private(set) var lockoutStage: Int = 0
     public private(set) var biometricsEnabled: Bool = false
     /// Set when the stored passcode record exists but cannot be read. The vault
     /// stays shut instead of falling back to "choose a new passcode".
     public private(set) var recordError: Error?
+    /// Set when the attempt record could not be read or written. The keypad
+    /// stays closed rather than handing out a fresh set of guesses.
+    public private(set) var attemptStoreError: Error?
 
     public var maxFailedAttempts: Int = 5
     public var iterations: Int
@@ -55,17 +65,27 @@ public final class LockController {
     private let store: PasscodeRecordStore
     private let attemptStore: LockAttemptStore
     private let now: () -> Date
+    private let uptime: () -> TimeInterval
     private var record: PasscodeHasher.Record?
-    private var backgroundedAt: Date?
+    private var backgroundedAtUptime: TimeInterval?
     private let mutex = NSRecursiveLock()
+
+    /// Seconds left on the current wait, and the monotonic reading it was
+    /// written at, so time passing can be subtracted without trusting the
+    /// wall clock.
+    private var lockoutRemaining: TimeInterval?
+    private var lockoutSavedUptime: TimeInterval?
+    private var lockoutSavedWall: Date?
 
     public init(store: PasscodeRecordStore,
                 attempts: LockAttemptStore = InMemoryAttemptStore(),
                 now: @escaping () -> Date = Date.init,
+                uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
                 iterations: Int = PasscodeHasher.defaultIterations) {
         self.store = store
         self.attemptStore = attempts
         self.now = now
+        self.uptime = uptime
         self.iterations = iterations
 
         var loadedRecord: PasscodeHasher.Record?
@@ -77,11 +97,36 @@ public final class LockController {
         }
         self.record = loadedRecord
         self.recordError = loadError
-        if let saved = attempts.loadAttempts() {
-            self.failedAttempts = saved.failedAttempts
-            self.lockoutUntil = saved.lockoutUntil
-            self.lockoutStage = saved.lockoutStage
+
+        do {
+            if let saved = try attempts.loadAttempts() {
+                self.failedAttempts = saved.failedAttempts
+                self.lockoutStage = saved.lockoutStage
+                if let remaining = saved.lockoutRemaining, remaining > 0 {
+                    self.lockoutRemaining = remaining
+                    self.lockoutSavedUptime = saved.savedAtUptime
+                    self.lockoutSavedWall = saved.savedAt
+                } else if let legacy = saved.lockoutUntil {
+                    // Written by a build that used the wall clock. Keep the wait
+                    // rather than dropping it on upgrade.
+                    let remaining = legacy.timeIntervalSince(now())
+                    if remaining > 0 {
+                        self.lockoutRemaining = remaining
+                        self.lockoutSavedUptime = uptime()
+                        self.lockoutSavedWall = now()
+                    }
+                }
+            }
+        } catch {
+            // An attempt record that cannot be read is not "no attempts yet":
+            // that would be five fresh guesses for anyone who can corrupt it.
+            self.attemptStoreError = error
+            self.failedAttempts = maxFailedAttempts
+            self.lockoutRemaining = LockController.escalation[0]
+            self.lockoutSavedUptime = uptime()
+            self.lockoutSavedWall = now()
         }
+
         if loadedRecord == nil && loadError == nil {
             self.state = .needsPasscode
         } else {
@@ -99,6 +144,16 @@ public final class LockController {
         mutex.lock()
         defer { mutex.unlock() }
         return recordError != nil
+    }
+
+    /// The wall-clock moment the keypad opens again, for the screen to count
+    /// down. The wait itself is measured monotonically.
+    public var lockoutUntil: Date? {
+        mutex.lock()
+        defer { mutex.unlock() }
+        refreshLockoutLocked()
+        guard let remaining = lockoutRemaining, remaining > 0 else { return nil }
+        return now().addingTimeInterval(remaining)
     }
 
     // MARK: - Setting and changing
@@ -119,8 +174,23 @@ public final class LockController {
         state = .unlocked
     }
 
+    /// Checking the current passcode here is a check, not a guess: going
+    /// through unlock() spent an attempt and escalated the lockout, so five
+    /// typos on the change screen locked the keypad for a minute, then five
+    /// more for five minutes, while the screen only said "wrong passcode".
     public func changePasscode(current: String, new: String) throws {
-        guard case .success = unlock(passcode: current) else {
+        mutex.lock()
+        refreshLockoutLocked()
+        let remaining = lockoutRemaining
+        let record = self.record
+        let error = self.recordError
+        mutex.unlock()
+
+        if let remaining = remaining, remaining > 0 {
+            throw LockError.lockedOut(until: now().addingTimeInterval(remaining))
+        }
+        guard error == nil, let record = record else { throw LockError.wrongCurrentPasscode }
+        guard PasscodeHasher.verify(passcode: current, record: record) else {
             throw LockError.wrongCurrentPasscode
         }
         try setPasscode(new)
@@ -152,9 +222,9 @@ public final class LockController {
         guard recordError == nil else { return .unavailable }
         guard let record = record else { return .notConfigured }
 
-        if let until = lockoutUntil {
-            if now() < until { return .lockedOut(until: until) }
-            lockoutUntil = nil
+        refreshLockoutLocked()
+        if let remaining = lockoutRemaining, remaining > 0 {
+            return .lockedOut(until: now().addingTimeInterval(remaining))
         }
 
         if PasscodeHasher.verify(passcode: passcode, record: record) {
@@ -166,24 +236,30 @@ public final class LockController {
         failedAttempts += 1
         if failedAttempts >= maxFailedAttempts {
             let wait = LockController.escalation[min(lockoutStage, LockController.escalation.count - 1)]
-            let until = now().addingTimeInterval(wait)
-            lockoutUntil = until
+            lockoutRemaining = wait
+            lockoutSavedUptime = uptime()
+            lockoutSavedWall = now()
             lockoutStage += 1
             failedAttempts = 0
             state = .locked
-            persistAttemptsLocked()
-            return .lockedOut(until: until)
+            if !persistAttemptsLocked() {
+                // A wait that cannot be written is not a wait anyone has to
+                // respect, so it is held for the longest step instead.
+                lockoutRemaining = LockController.escalation[LockController.escalation.count - 1]
+            }
+            return .lockedOut(until: now().addingTimeInterval(lockoutRemaining ?? wait))
         }
         state = .locked
-        persistAttemptsLocked()
+        _ = persistAttemptsLocked()
         return .wrongPasscode(remainingAttempts: maxFailedAttempts - failedAttempts)
     }
 
     public func lockoutRemainingSeconds() -> Int {
         mutex.lock()
         defer { mutex.unlock() }
-        guard let until = lockoutUntil else { return 0 }
-        return max(0, Int(until.timeIntervalSince(now()).rounded(.up)))
+        refreshLockoutLocked()
+        guard let remaining = lockoutRemaining, remaining > 0 else { return 0 }
+        return Int(remaining.rounded(.up))
     }
 
     public func lock() {
@@ -213,7 +289,13 @@ public final class LockController {
     public func noteDidEnterBackground(at date: Date? = nil) {
         mutex.lock()
         defer { mutex.unlock() }
-        backgroundedAt = date ?? now()
+        if let date = date {
+            // Tests pass a wall-clock moment; the monotonic reading is taken
+            // now and the wall time is only used to work out the offset.
+            backgroundedAtUptime = uptime() - now().timeIntervalSince(date)
+        } else {
+            backgroundedAtUptime = uptime()
+        }
     }
 
     /// Returns true when the app locked itself on the way back in.
@@ -221,9 +303,16 @@ public final class LockController {
     public func noteWillEnterForeground(autoLockAfter: TimeInterval) -> Bool {
         mutex.lock()
         defer { mutex.unlock() }
-        defer { backgroundedAt = nil }
-        guard let leftAt = backgroundedAt else { return false }
-        if now().timeIntervalSince(leftAt) >= autoLockAfter {
+        defer { backgroundedAtUptime = nil }
+        guard let leftAt = backgroundedAtUptime else { return false }
+        let away = uptime() - leftAt
+        if away < 0 {
+            // The phone rebooted while the app was in the background, so the
+            // monotonic clock restarted. Locking is the safe answer.
+            state = hasPasscodeLocked ? .locked : .needsPasscode
+            return true
+        }
+        if away >= autoLockAfter {
             state = hasPasscodeLocked ? .locked : .needsPasscode
             return true
         }
@@ -236,16 +325,64 @@ public final class LockController {
         record != nil || recordError != nil
     }
 
-    private func clearAttemptsLocked() {
-        failedAttempts = 0
-        lockoutUntil = nil
-        lockoutStage = 0
-        attemptStore.clearAttempts()
+    /// Subtracts the time that has passed from the stored wait. The monotonic
+    /// clock is used when it can be trusted; if it went backwards the phone
+    /// rebooted, and the wall clock is the only thing left to measure with.
+    private func refreshLockoutLocked() {
+        guard let remaining = lockoutRemaining else { return }
+        var elapsed: TimeInterval
+        if let saved = lockoutSavedUptime {
+            let monotonic = uptime() - saved
+            if monotonic >= 0 {
+                elapsed = monotonic
+            } else if let savedWall = lockoutSavedWall {
+                elapsed = max(0, now().timeIntervalSince(savedWall))
+            } else {
+                elapsed = 0
+            }
+        } else if let savedWall = lockoutSavedWall {
+            elapsed = max(0, now().timeIntervalSince(savedWall))
+        } else {
+            elapsed = 0
+        }
+        let left = remaining - elapsed
+        if left <= 0 {
+            lockoutRemaining = nil
+            lockoutSavedUptime = nil
+            lockoutSavedWall = nil
+        } else {
+            lockoutRemaining = left
+            lockoutSavedUptime = uptime()
+            lockoutSavedWall = now()
+        }
     }
 
-    private func persistAttemptsLocked() {
-        attemptStore.saveAttempts(LockAttempts(failedAttempts: failedAttempts,
-                                                lockoutUntil: lockoutUntil,
-                                                lockoutStage: lockoutStage))
+    private func clearAttemptsLocked() {
+        failedAttempts = 0
+        lockoutStage = 0
+        lockoutRemaining = nil
+        lockoutSavedUptime = nil
+        lockoutSavedWall = nil
+        do {
+            try attemptStore.clearAttempts()
+        } catch {
+            attemptStoreError = error
+        }
+    }
+
+    @discardableResult
+    private func persistAttemptsLocked() -> Bool {
+        let snapshot = LockAttempts(failedAttempts: failedAttempts,
+                                    lockoutStage: lockoutStage,
+                                    lockoutRemaining: lockoutRemaining,
+                                    savedAtUptime: lockoutSavedUptime ?? uptime(),
+                                    savedAt: lockoutSavedWall ?? now())
+        do {
+            try attemptStore.saveAttempts(snapshot)
+            return true
+        } catch {
+            attemptStoreError = error
+            return false
+        }
     }
 }

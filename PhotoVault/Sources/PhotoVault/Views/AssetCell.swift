@@ -14,7 +14,30 @@ struct AssetCell: View {
     @State private var image: UIImage?
     @State private var appeared = false
 
+    /// What VoiceOver reads. The tile used to announce "photo, button" for
+    /// every cell in the grid, with no date and nothing about video, favourite
+    /// or selection.
+    private var accessibilityDescription: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ar_EG")
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        var parts = [formatter.string(from: item.capturedAt)]
+        if item.kind == .video { parts.append("فيديو") }
+        if item.isFavorite { parts.append("في المفضلة") }
+        if item.deletedAt != nil { parts.append("في المحذوفة") }
+        if selecting { parts.append(selected ? "متحدد" : "مش متحدد") }
+        return parts.joined(separator: "، ")
+    }
+
     var body: some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityDescription)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var content: some View {
         ZStack {
             Rectangle().fill(Theme.surfaceSunken)
 

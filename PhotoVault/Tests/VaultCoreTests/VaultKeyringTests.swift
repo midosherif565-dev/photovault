@@ -43,4 +43,33 @@ final class VaultKeyringTests: XCTestCase {
         let reopened = try XCTUnwrap(try VaultKeyring(store: store).masterKey())
         XCTAssertEqual(try cipher.open(sealed, using: reopened), Data("photo".utf8))
     }
+
+    func testTheMasterKeyIsWrappedWithThePasscodeAndNotStoredInTheClear() throws {
+        let wrapped = InMemoryWrappedKeyStore()
+        let keyring = VaultKeyring(store: InMemoryKeyStore(), wrapped: wrapped)
+        keyring.wrapIterations = 500
+
+        let key = try keyring.createWrappedKey(passcode: "12345678")
+        XCTAssertNotNil(try wrapped.loadEnvelope())
+        XCTAssertNil(try keyring.masterKey(createIfMissing: false),
+                     "no raw master key is written anywhere")
+
+        let opened = try XCTUnwrap(try keyring.unwrapKey(passcode: "12345678"))
+        XCTAssertEqual(opened.withUnsafeBytes { Data($0) }, key.withUnsafeBytes { Data($0) })
+        XCTAssertNil(try keyring.unwrapKey(passcode: "87654321"),
+                     "the wrong passcode must not unwrap the key")
+    }
+
+    func testChangingThePasscodeRewrapsTheSameMasterKey() throws {
+        let wrapped = InMemoryWrappedKeyStore()
+        let keyring = VaultKeyring(store: InMemoryKeyStore(), wrapped: wrapped)
+        keyring.wrapIterations = 500
+
+        let key = try keyring.createWrappedKey(passcode: "12345678")
+        try keyring.rewrapKey(key, passcode: "87654321")
+
+        XCTAssertNil(try keyring.unwrapKey(passcode: "12345678"))
+        let reopened = try XCTUnwrap(try keyring.unwrapKey(passcode: "87654321"))
+        XCTAssertEqual(reopened.withUnsafeBytes { Data($0) }, key.withUnsafeBytes { Data($0) })
+    }
 }

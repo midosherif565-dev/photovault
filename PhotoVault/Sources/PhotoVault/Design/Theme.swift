@@ -39,7 +39,9 @@ enum Theme {
     // Ink
     static let ink = dynamic(0x14130F, 0xF5F3ED)
     static let inkSecondary = dynamic(0x5B584F, 0xA9A59C)
-    static let inkTertiary = dynamic(0x8B877C, 0x6F6C65)
+    // Raised from 0x8B877C/0x6F6C65, which sat at 3.2:1 and 3.8:1 and carried
+    // the delete-original explanation and the thirty day warning.
+    static let inkTertiary = dynamic(0x6B675C, 0x9A968C)
 
     // Champagne gold, used as a thin accent only: selection, favourites, the
     // lock ring. Darker in the light theme so it still passes contrast on paper.
@@ -84,19 +86,21 @@ enum Theme {
     // One family (the system face, which resolves to SF Arabic for Arabic text)
     // and a short scale. Weight and size carry the hierarchy; no faux-bold.
 
+    // Every token is a text style, not a fixed point size, so the size set in
+    // iOS Settings reaches the whole app instead of being ignored.
     enum Text {
-        static let display = Font.system(size: 31, weight: .bold)
-        static let title = Font.system(size: 23, weight: .semibold)
-        static let headline = Font.system(size: 17, weight: .semibold)
-        static let body = Font.system(size: 16, weight: .regular)
-        static let callout = Font.system(size: 15, weight: .regular)
-        static let label = Font.system(size: 14, weight: .medium)
-        static let footnote = Font.system(size: 13, weight: .regular)
-        static let caption = Font.system(size: 11.5, weight: .medium)
-        static let section = Font.system(size: 13, weight: .semibold)
-        static let wordmark = Font.system(size: 20, weight: .semibold)
-        static let keypad = Font.system(size: 27, weight: .regular)
-        static let mono = Font.system(size: 13, weight: .medium).monospacedDigit()
+        static let display = Font.system(.largeTitle, design: .default, weight: .bold)
+        static let title = Font.system(.title2, design: .default, weight: .semibold)
+        static let headline = Font.system(.headline)
+        static let body = Font.system(.body)
+        static let callout = Font.system(.callout)
+        static let label = Font.system(.subheadline, design: .default, weight: .medium)
+        static let footnote = Font.system(.footnote)
+        static let caption = Font.system(.caption2, design: .default, weight: .medium)
+        static let section = Font.system(.footnote, design: .default, weight: .semibold)
+        static let wordmark = Font.system(.title3, design: .default, weight: .semibold)
+        static let keypad = Font.system(.title, design: .default, weight: .regular)
+        static let mono = Font.system(.footnote, design: .default, weight: .medium).monospacedDigit()
     }
 
     // MARK: - Motion

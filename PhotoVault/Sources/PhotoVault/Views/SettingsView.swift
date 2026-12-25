@@ -140,7 +140,9 @@ struct SettingsView: View {
             ToggleRow(symbol: "square.and.arrow.down",
                       title: T.deleteOriginals,
                       isOn: Binding(get: { model.deleteOriginalsAfterImport },
-                                    set: { model.deleteOriginalsAfterImport = $0 }))
+                                    set: { value in Task { await model.setDeleteOriginals(value) } }))
+                .accessibilityLabel(T.deleteOriginals)
+                .accessibilityHint("لما تشغّله، الصورة الأصلية بتتمسح من Photos بعد ما تتحفظ مشفرة.")
 
             Text(T.deleteOriginalsNote)
                 .font(Theme.Text.caption)
@@ -174,6 +176,65 @@ struct SettingsView: View {
             StatRow(symbol: "internaldrive",
                     title: T.usedLabel,
                     value: Format.bytes(model.storageBytes))
+
+            Text("الصور هنا جوه التطبيق بس، ومفيش نسخة تانية منها. لو التطبيق اتشال، الصور تروح معاه.")
+                .font(Theme.Text.caption)
+                .foregroundStyle(Theme.inkSecondary)
+                .lineSpacing(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Space.m)
+                .padding(.vertical, Theme.Space.s)
+
+            Button {
+                Task { await model.exportAllToLibrary() }
+            } label: {
+                HStack {
+                    Text("صدّر الكل لـ Photos (\(model.items.count))")
+                        .font(Theme.Text.label)
+                        .foregroundStyle(Theme.accent)
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+                .padding(.horizontal, Theme.Space.m)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.items.isEmpty || model.isBusy)
+            .accessibilityLabel("صدّر كل الصور لـ Photos")
+
+            Hairline(inset: 54)
+
+            Button {
+                Task { await model.makeBackupFolder() }
+            } label: {
+                HStack {
+                    Text("اعمل نسخة احتياطية مشفرة")
+                        .font(Theme.Text.label)
+                        .foregroundStyle(Theme.accent)
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+                .padding(.horizontal, Theme.Space.m)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("اعمل نسخة احتياطية مشفرة")
+
+            if let backup = model.backupURL {
+                ShareLink(item: backup) {
+                    Text("احفظ النسخة في Files")
+                        .font(Theme.Text.label)
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, Theme.Space.m)
+                }
+            }
+
+            Text("النسخة دي مشفرة، ومش بتتفتح غير بالباسكود. دي الطريقة الوحيدة ترجّع صورك على تليفون تاني.")
+                .font(Theme.Text.caption)
+                .foregroundStyle(Theme.inkTertiary)
+                .lineSpacing(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Space.m)
+                .padding(.bottom, Theme.Space.m)
         }
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)

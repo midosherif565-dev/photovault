@@ -120,6 +120,7 @@ struct PasscodeSetupView: View {
             first = ""
             confirming = false
             message = T.mismatch
+            AccessibilityNotification.Announcement(T.mismatch).post()
             Theme.Haptics.failure()
             withAnimation(.linear(duration: 0.42)) { attempts += 1 }
             return
@@ -135,6 +136,7 @@ struct PasscodeSetupView: View {
                 first = ""
                 confirming = false
                 message = T.passcodeRejected
+                AccessibilityNotification.Announcement(T.passcodeRejected).post()
                 Theme.Haptics.failure()
                 withAnimation(.linear(duration: 0.42)) { attempts += 1 }
             }

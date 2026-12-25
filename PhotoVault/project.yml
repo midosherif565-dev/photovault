@@ -27,8 +27,12 @@ settings:
 
 targets:
 
+  # A static library, not a framework. An embedded framework has to be
+  # re-signed by Sideloadly on a free Apple ID, and when that fails the app
+  # installs and then crashes on launch with nothing to show why. Static code is
+  # inside the binary, so there is nothing extra to sign.
   VaultCore:
-    type: framework
+    type: library.static
     platform: iOS
     sources:
       - path: Sources/VaultCore
@@ -37,6 +41,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.mohamed.photovault.core
         PRODUCT_NAME: VaultCore
         DEFINES_MODULE: YES
+        MACH_O_TYPE: staticlib
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: YES
         MARKETING_VERSION: "2.0"
@@ -49,7 +54,6 @@ targets:
       - path: Sources/PhotoVault
     dependencies:
       - target: VaultCore
-        embed: true
     info:
       path: Sources/PhotoVault/Info.plist
       properties:
@@ -86,11 +90,16 @@ targets:
       - path: Tests/VaultCoreTests
     dependencies:
       - target: VaultCore
-        embed: true
+      # The test bundle is hosted by the app, so the app's own code is loaded
+      # and can be tested. Without this the suite only ever exercised VaultCore,
+      # and every line of AppModel and the views was compiled but never run.
+      - target: PhotoVault
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mohamed.photovault.coretests
         GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/PhotoVault.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PhotoVault"
+        BUNDLE_LOADER: "$(TEST_HOST)"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @loader_path/Frameworks @executable_path/Frameworks"
 
 schemes:

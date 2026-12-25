@@ -22,8 +22,8 @@ enum Appearance {
         transparent.configureWithTransparentBackground()
         transparent.backgroundColor = .clear
         transparent.shadowColor = .clear
-        transparent.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 31, weight: .bold)]
-        transparent.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
+        transparent.largeTitleTextAttributes = [.font: UIFont.preferredFont(forTextStyle: .largeTitle)]
+        transparent.titleTextAttributes = [.font: UIFont.preferredFont(forTextStyle: .headline)]
 
         let blurred = UINavigationBarAppearance()
         blurred.configureWithDefaultBackground()
@@ -42,42 +42,89 @@ enum Appearance {
 struct RootView: View {
     @ObservedObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var isCaptured = UIScreen.main.isCaptured
+    @State private var showReset = false
+    @State private var resetWord = ""
 
     var body: some View {
         ZStack {
             VaultBackground()
             content
-                .transition(.opacity)
-            if scenePhase != .active {
-                PrivacyScrimView()
-                    .transition(.opacity)
+            // Opaque, and drawn on the first frame: no transition and no
+            // animation, because a fade leaves the photo visible in the
+            // snapshot iOS takes for the app switcher.
+            if scenePhase != .active || isCaptured {
+                PrivacyScrimView(captured: isCaptured)
             }
         }
-        .animation(Theme.Motion.soft, value: scenePhase)
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
-        // Replaying a 40,000 item index and sweeping the recently deleted
-        // happens here, off the main thread, once the lock screen is up.
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            isCaptured = UIScreen.main.isCaptured
+        }
+        // Opening the vault waits for the lock: the index is not replayed and
+        // nothing is decrypted while the lock screen is still up.
         .task {
             Appearance.apply()
             Theme.Haptics.prepare()
             await model.bootstrap()
+        }
+        .alert("مسح الخزنة والبدء من جديد", isPresented: $showReset) {
+            TextField("اكتب: امسح", text: $resetWord)
+            Button("إلغاء", role: .cancel) { resetWord = "" }
+            Button("امسح", role: .destructive) {
+                guard resetWord == "امسح" else { return }
+                resetWord = ""
+                Task { try? await model.abandonVault() }
+            }
+        } message: {
+            Text("الملفات المشفرة هتتنقل لمجلد اسمه Vault-abandoned، ومش هتتمسح. بعدها تقدر تبدأ من جديد.")
         }
     }
 
     @ViewBuilder
     private var content: some View {
         if let failure = model.startupFailure {
-            VStack(spacing: Theme.Space.s) {
-                EmptyState(symbol: "lock.slash",
-                           title: T.startupTitle,
-                           message: T.startupHint)
-                Text(failure)
-                    .font(Theme.Text.caption)
-                    .foregroundStyle(Theme.inkTertiary)
-                    .multilineTextAlignment(.center)
+            ScrollView {
+                VStack(spacing: Theme.Space.m) {
+                    EmptyState(symbol: "lock.slash",
+                               title: T.startupTitle,
+                               message: T.startupHint)
+                    Text(failure)
+                        .font(Theme.Text.callout)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, Theme.Space.xl)
+
+                    Button {
+                        model.clearStartupFailure()
+                    } label: {
+                        Text("حاول تاني")
+                            .font(Theme.Text.label)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
                     .padding(.horizontal, Theme.Space.xl)
+
+                    if let folder = model.vaultFolderURL {
+                        ShareLink(item: folder) {
+                            Text("صدّر الملفات المشفرة")
+                                .font(Theme.Text.label)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .padding(.horizontal, Theme.Space.xl)
+                    }
+
+                    Button(role: .destructive) {
+                        showReset = true
+                    } label: {
+                        Text("امسح الخزنة وابدأ من جديد")
+                            .font(Theme.Text.label)
+                    }
+                    .padding(.bottom, Theme.Space.xl)
+                }
+                .padding(.top, Theme.Space.xxl)
             }
         } else {
             switch model.lockState {
@@ -92,30 +139,38 @@ struct RootView: View {
     }
 }
 
-/// Covers the app the moment it leaves the foreground, so the app switcher
-/// shows a mark instead of a photo.
+/// Covers the app whenever it is not in the foreground, and whenever the screen
+/// is being recorded or mirrored, so neither the app switcher nor a recording
+/// captures a photo or the keypad.
 struct PrivacyScrimView: View {
+    var captured: Bool = false
+
     var body: some View {
         ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .ignoresSafeArea()
-            Rectangle()
-                .fill(Theme.canvas.opacity(0.55))
+            Theme.canvas
                 .ignoresSafeArea()
             VStack(spacing: Theme.Space.m) {
                 ZStack {
                     Circle()
                         .strokeBorder(Theme.accentHairline, lineWidth: 0.8)
                         .frame(width: 78, height: 78)
-                    Image(systemName: "lock.shield.fill")
+                    Image(systemName: captured ? "rectangle.dashed.badge.record" : "lock.shield.fill")
                         .font(.system(size: 30, weight: .light))
                         .foregroundStyle(Theme.accent)
                 }
                 Text(T.appName)
                     .font(Theme.Text.wordmark)
                     .foregroundStyle(Theme.ink)
+                if captured {
+                    Text("التسجيل شغال، فالمحتوى متغطي مؤقتًا.")
+                        .font(Theme.Text.footnote)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, Theme.Space.xl)
+                }
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(captured ? "المحتوى متغطي لأن الشاشة بتتسجل" : "الخزنة مقفولة")
     }
 }

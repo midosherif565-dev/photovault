@@ -16,6 +16,7 @@ public final class VaultStore {
         case mediaFileMissing
         case notInRecentlyDeleted
         case cannotReadSource
+        case verificationFailed
     }
 
     public let paths: VaultPaths
@@ -125,8 +126,10 @@ public final class VaultStore {
         return item
     }
 
-    /// A thin wrapper for small payloads: it writes the bytes to a temporary
-    /// file and imports that, so there is only one import path to trust.
+    /// The same path for a payload already in memory, with no plaintext copy on
+    /// disk on the way. The old version wrote the whole thing to a temporary
+    /// file first, which meant a second full copy of every imported photo sat
+    /// unencrypted in the container until the sweep ran.
     @discardableResult
     public func importMedia(_ data: Data,
                             kind: VaultMediaKind,
@@ -137,18 +140,63 @@ public final class VaultStore {
                             thumbnail: Data? = nil,
                             sourceIdentifier: String? = nil) throws -> VaultItem {
         guard !data.isEmpty else { throw StoreError.emptyMedia }
-        let temporaryURL = fileManager.temporaryDirectory
-            .appendingPathComponent("vault-import-" + UUID().uuidString)
-        try data.write(to: temporaryURL, options: .atomic)
-        defer { try? fileManager.removeItem(at: temporaryURL) }
-        return try importFile(at: temporaryURL,
-                              kind: kind,
-                              originalFilename: originalFilename,
-                              capturedAt: capturedAt,
-                              pixelWidth: pixelWidth,
-                              pixelHeight: pixelHeight,
-                              thumbnail: thumbnail,
-                              sourceIdentifier: sourceIdentifier)
+
+        let identifier = UUID()
+        let mediaFilename = identifier.uuidString + ".bin"
+        let mediaURL = paths.mediaDirectory.appendingPathComponent(mediaFilename, isDirectory: false)
+
+        let writer = try ChunkedFileWriter(url: mediaURL, itemID: identifier, masterKey: key)
+        do {
+            var offset = data.startIndex
+            while offset < data.endIndex {
+                let end = data.index(offset, offsetBy: min(chunkSize, data.distance(from: offset, to: data.endIndex)))
+                try writer.append(Data(data[offset..<end]))
+                offset = end
+            }
+            try writer.finish()
+        } catch {
+            writer.cancel()
+            try? fileManager.removeItem(at: mediaURL)
+            throw error
+        }
+
+        var thumbFilename: String?
+        if let thumbnail = thumbnail, !thumbnail.isEmpty {
+            let name = identifier.uuidString + ".thumb"
+            let thumbURL = paths.thumbnailDirectory.appendingPathComponent(name, isDirectory: false)
+            do {
+                let thumbWriter = try ChunkedFileWriter(url: thumbURL, itemID: identifier, masterKey: key)
+                try thumbWriter.append(thumbnail)
+                try thumbWriter.finish()
+                thumbFilename = name
+            } catch {
+                try? fileManager.removeItem(at: mediaURL)
+                try? fileManager.removeItem(at: thumbURL)
+                throw error
+            }
+        }
+
+        let item = VaultItem(id: identifier,
+                             kind: kind,
+                             capturedAt: capturedAt,
+                             importedAt: now(),
+                             originalFilename: originalFilename,
+                             byteSize: data.count,
+                             pixelWidth: pixelWidth,
+                             pixelHeight: pixelHeight,
+                             mediaFilename: mediaFilename,
+                             thumbFilename: thumbFilename,
+                             sourceIdentifier: sourceIdentifier)
+        do {
+            try withIndexLock { try index.add(item) }
+        } catch {
+            try? fileManager.removeItem(at: mediaURL)
+            if let thumbFilename = thumbFilename {
+                try? fileManager.removeItem(at: paths.thumbnailDirectory.appendingPathComponent(thumbFilename))
+            }
+            throw error
+        }
+        return item
     }
 
     // MARK: - Read back
@@ -157,8 +205,14 @@ public final class VaultStore {
         withIndexLock { index.item(withID: id) }
     }
 
+    /// Only a live item counts as "already in the vault". A photo that was
+    /// deleted is still in Recently Deleted for thirty days, and treating that
+    /// record as a duplicate made a re-import of the same photo look like a
+    /// no-op while it stayed hidden.
     public func existingItem(sourceIdentifier: String) -> VaultItem? {
-        withIndexLock { index.allItems.first { $0.sourceIdentifier == sourceIdentifier } }
+        withIndexLock {
+            index.allItems.first { $0.sourceIdentifier == sourceIdentifier && $0.deletedAt == nil }
+        }
     }
 
     public func readMedia(id: UUID) throws -> Data {
@@ -178,6 +232,7 @@ public final class VaultStore {
         guard fileManager.fileExists(atPath: url.path) else { throw StoreError.mediaFileMissing }
 
         fileManager.createFile(atPath: destinationURL.path, contents: nil)
+        VaultFileProtection.apply(to: destinationURL)
         guard let output = try? FileHandle(forWritingTo: destinationURL) else {
             throw StoreError.cannotReadSource
         }
@@ -197,14 +252,51 @@ public final class VaultStore {
         return output
     }
 
+    /// Proves the key in hand is the key this vault was written with, by
+    /// unwrapping the content key of one existing file. Cheap even for a 4 GB
+    /// video: it reads the header, not the file.
+    public func checkKey() throws {
+        let items: [VaultItem] = withIndexLock { index.allItems }
+        guard let item = items.first else { return }
+        let url = paths.mediaDirectory.appendingPathComponent(item.mediaFilename, isDirectory: false)
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        let version = try VaultFileFormat.version(ofFileAt: url)
+        if version == VaultFileFormat.chunkedVersion {
+            let reader = try ChunkedFileReader(url: url, itemID: item.id, masterKey: key)
+            defer { reader.close() }
+            _ = try reader.nextChunk()
+            return
+        }
+        if version == VaultFileFormat.legacyVersion {
+            let envelope = try Data(contentsOf: url)
+            _ = try cipher.open(envelope, using: key)
+        }
+    }
+
+    /// Reads every chunk of a stored item and checks its tag. Nothing is
+    /// deleted on the strength of an import until this has come back clean:
+    /// an import that wrote a truncated file used to be indistinguishable from
+    /// a good one, and the original was already gone by then.
+    public func verifyItem(id: UUID) throws {
+        guard let item = item(withID: id) else { throw StoreError.itemNotFound }
+        let url = paths.mediaDirectory.appendingPathComponent(item.mediaFilename, isDirectory: false)
+        guard fileManager.fileExists(atPath: url.path) else { throw StoreError.mediaFileMissing }
+        var total = 0
+        do {
+            try streamPlaintext(of: item, at: url) { chunk in total += chunk.count }
+        } catch {
+            throw StoreError.verificationFailed
+        }
+        guard total > 0 else { throw StoreError.verificationFailed }
+    }
+
     /// Writes a decrypted copy into the temporary directory for the video
     /// player. The caller deletes it when the player closes;
-    /// `purgeTemporaryExports` clears anything left behind.
+    /// `purgeTemporaryExports` clears anything left behind, and the app calls
+    /// that on every open and every lock.
     public func temporaryExport(id: UUID, fileExtension: String = "mov") throws -> URL {
         let directory = fileManager.temporaryDirectory.appendingPathComponent("VaultPlayback", isDirectory: true)
-        if !fileManager.fileExists(atPath: directory.path) {
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        }
+        try VaultFileProtection.ensureDirectory(directory)
         let url = directory.appendingPathComponent(id.uuidString + "." + fileExtension, isDirectory: false)
         try exportMedia(id: id, to: url)
         return url
@@ -267,37 +359,80 @@ public final class VaultStore {
     }
 
     public struct ReconcileReport: Equatable {
-        public var orphanFilesRemoved: Int
+        /// Encrypted files nothing in the index points at. They are moved into
+        /// Orphans/<stamp>/ and kept, never deleted.
+        public var quarantinedFiles: Int
         public var recordsWithoutFiles: Int
+        /// Set when the sweep refused to run because the index is empty while
+        /// Media/ is not: that is a lost index, not a library of orphans.
+        public var refusedBecauseIndexIsEmpty: Bool
+        public var quarantineDirectory: URL?
 
-        public init(orphanFilesRemoved: Int = 0, recordsWithoutFiles: Int = 0) {
-            self.orphanFilesRemoved = orphanFilesRemoved
+        public init(quarantinedFiles: Int = 0,
+                    recordsWithoutFiles: Int = 0,
+                    refusedBecauseIndexIsEmpty: Bool = false,
+                    quarantineDirectory: URL? = nil) {
+            self.quarantinedFiles = quarantinedFiles
             self.recordsWithoutFiles = recordsWithoutFiles
+            self.refusedBecauseIndexIsEmpty = refusedBecauseIndexIsEmpty
+            self.quarantineDirectory = quarantineDirectory
+        }
+
+        public var isEmpty: Bool {
+            quarantinedFiles == 0 && recordsWithoutFiles == 0 && !refusedBecauseIndexIsEmpty
         }
     }
 
-    /// Run when the vault opens. Deletes encrypted files nothing points at any
-    /// more, and drops records whose file is gone: those are items that could
-    /// only ever fail to open.
+    /// Run when the vault opens. Encrypted files nothing points at are moved
+    /// aside instead of deleted, and records whose file is gone are dropped:
+    /// those are items that could only ever fail to open.
+    ///
+    /// The destructive version of this is what turned a lost index into a lost
+    /// library, so an empty index over a non-empty Media/ folder now stops the
+    /// sweep instead of authorising it.
     @discardableResult
     public func reconcile() -> ReconcileReport {
         let items: [VaultItem] = withIndexLock { index.allItems }
-        let knownMedia = Set(items.map { $0.mediaFilename })
-        let knownThumbs = Set(items.compactMap { $0.thumbFilename })
         var report = ReconcileReport()
 
-        if let files = try? fileManager.contentsOfDirectory(atPath: paths.mediaDirectory.path) {
-            for name in files where !knownMedia.contains(name) {
-                try? fileManager.removeItem(at: paths.mediaDirectory.appendingPathComponent(name))
-                report.orphanFilesRemoved += 1
+        let mediaFiles = (try? fileManager.contentsOfDirectory(atPath: paths.mediaDirectory.path)) ?? []
+        if items.isEmpty && !mediaFiles.isEmpty {
+            report.refusedBecauseIndexIsEmpty = true
+            return report
+        }
+
+        let knownMedia = Set(items.map { $0.mediaFilename })
+        let knownThumbs = Set(items.compactMap { $0.thumbFilename })
+        let stamp = Self.stamp(for: now())
+        var quarantine: URL?
+        var moved = 0
+
+        func quarantineFile(_ name: String, from directory: URL) {
+            if quarantine == nil {
+                let target = paths.orphanDirectory(stamp: stamp)
+                try? VaultFileProtection.ensureDirectory(paths.orphansDirectory)
+                try? VaultFileProtection.ensureDirectory(target)
+                quarantine = target
+            }
+            guard let target = quarantine else { return }
+            let source = directory.appendingPathComponent(name)
+            let destination = target.appendingPathComponent(name)
+            if (try? fileManager.moveItem(at: source, to: destination)) != nil {
+                moved += 1
             }
         }
-        if let files = try? fileManager.contentsOfDirectory(atPath: paths.thumbnailDirectory.path) {
-            for name in files where !knownThumbs.contains(name) {
-                try? fileManager.removeItem(at: paths.thumbnailDirectory.appendingPathComponent(name))
-                report.orphanFilesRemoved += 1
+
+        for name in mediaFiles where !knownMedia.contains(name) {
+            quarantineFile(name, from: paths.mediaDirectory)
+        }
+        if let thumbs = try? fileManager.contentsOfDirectory(atPath: paths.thumbnailDirectory.path) {
+            for name in thumbs where !knownThumbs.contains(name) {
+                quarantineFile(name, from: paths.thumbnailDirectory)
             }
         }
+        report.quarantinedFiles = moved
+        report.quarantineDirectory = quarantine
+
         for item in items {
             let url = paths.mediaDirectory.appendingPathComponent(item.mediaFilename, isDirectory: false)
             if !fileManager.fileExists(atPath: url.path) {
@@ -306,6 +441,14 @@ public final class VaultStore {
             }
         }
         return report
+    }
+
+    private static func stamp(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        return formatter.string(from: date)
     }
 
     @discardableResult

@@ -190,6 +190,7 @@ struct SelectionBar: View {
     let canAct: Bool
     let onFavorite: () -> Void
     let onDelete: () -> Void
+    @State private var confirmDelete = false
 
     var body: some View {
         HStack(spacing: Theme.Space.s) {
@@ -201,12 +202,13 @@ struct SelectionBar: View {
             }
             .buttonStyle(PressableStyle())
             .disabled(!canAct)
+            .accessibilityLabel("ضيف للمفضلة")
 
             Rectangle()
                 .fill(Theme.hairline)
                 .frame(width: 0.7, height: 24)
 
-            Button(action: onDelete) {
+            Button { confirmDelete = true } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 44, height: 44)
@@ -214,6 +216,15 @@ struct SelectionBar: View {
             }
             .buttonStyle(PressableStyle())
             .disabled(!canAct)
+            .accessibilityLabel("احذف المحدد")
+            .confirmationDialog("تحذف \(count) عنصر؟",
+                                isPresented: $confirmDelete,
+                                titleVisibility: .visible) {
+                Button("احذف", role: .destructive) { onDelete() }
+                Button("إلغاء", role: .cancel) {}
+            } message: {
+                Text("هيروحوا لـ«المحذوفة» ويفضلوا قابلين للرجوع ٣٠ يوم.")
+            }
 
             Spacer(minLength: Theme.Space.xs)
 

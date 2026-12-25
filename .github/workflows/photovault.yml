@@ -33,15 +33,16 @@ concurrency:
 
 jobs:
   build:
-    if: >-
-      github.actor != 'github-actions[bot]' &&
-      !contains(github.event.head_commit.message || '', '[skip ci]')
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 45
     env:
       GIT_TERMINAL_PROMPT: "0"
       WORK: ${{ runner.temp }}/src
       ART: ${{ runner.temp }}/art
+      # A run that executes no tests used to pass the gate, because the gate
+      # only looked at exit codes and at whether an ipa existed. The suite has
+      # to actually run.
+      EXPECTED_TESTS: "95"
 
     steps:
       - name: Read the source
@@ -75,8 +76,8 @@ jobs:
         working-directory: ${{ runner.temp }}/src/PhotoVault
         run: |
           set -euo pipefail
-          xcodegen generate --spec project.yml
-          xcodebuild -list -project PhotoVault.xcodeproj
+          xcodegen generate --spec project.yml 2>&1 | tee "$ART/xcodegen.log"
+          xcodebuild -list -project PhotoVault.xcodeproj 2>&1 | tee -a "$ART/xcodegen.log"
 
       - name: Pick an iOS simulator
         id: sim
@@ -84,15 +85,20 @@ jobs:
           set -euo pipefail
           xcrun simctl list runtimes | head -20 || true
           DEVICE="$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
+          import json, re, sys
           data = json.load(sys.stdin)["devices"]
-          for runtime in sorted(data, reverse=True):
+          def version(runtime):
+              found = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              return (int(found.group(1)), int(found.group(2))) if found else (0, 0)
+          for runtime in sorted(data, key=version, reverse=True):
               if "iOS" not in runtime:
                   continue
-              for device in data[runtime]:
-                  if device.get("isAvailable"):
-                      print(device["name"])
-                      raise SystemExit(0)
+              available = [d for d in data[runtime] if d.get("isAvailable")]
+              phones = [d for d in available if d["name"].startswith("iPhone")]
+              pick = phones[0] if phones else (available[0] if available else None)
+              if pick:
+                  print(pick["name"])
+                  raise SystemExit(0)
           raise SystemExit("no iOS simulator is installed on this runner")
           ')"
           echo "simulator: $DEVICE"
@@ -108,7 +114,7 @@ jobs:
             -project PhotoVault.xcodeproj \
             -scheme PhotoVault \
             -configuration Debug \
-            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.device }}" \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.device }},OS=latest" \
             -derivedDataPath "$RUNNER_TEMP/dd-test" \
             CODE_SIGNING_ALLOWED=NO \
             > "$ART/tests.log" 2>&1
@@ -146,9 +152,11 @@ jobs:
           EXEC="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
           if [ -z "$EXEC" ]; then echo "the app has no CFBundleExecutable"; exit 1; fi
           if [ ! -f "$APP/$EXEC" ]; then echo "the executable $EXEC is missing from the bundle"; exit 1; fi
-          if [ ! -d "$APP/Frameworks/VaultCore.framework" ]; then
-            echo "VaultCore.framework was not embedded in the app"
-            ls -R "$APP" | head -40 || true
+          # VaultCore is compiled into the binary as a static library, so the
+          # app bundle has no framework for Sideloadly to re-sign.
+          if [ -d "$APP/Frameworks" ]; then
+            echo "the app still carries embedded frameworks:"
+            ls -R "$APP/Frameworks" || true
             exit 1
           fi
 
@@ -183,6 +191,10 @@ jobs:
               | sort -u | paste -sd, - || true)"
           fi
           echo "tests: $PASSED passed, $FAILED failed"
+          if [ "${PASSED:-0}" -lt "${EXPECTED_TESTS:-95}" ]; then
+            echo "only $PASSED tests ran, and $EXPECTED_TESTS are expected: this is not a pass"
+            TESTS_OUTCOME=failed
+          fi
           if [ "${TESTS_OUTCOME:-failed}" = "success" ] \
              && [ "${PACKAGE_OUTCOME:-failed}" = "success" ] \
              && [ -f "$ART/PhotoVault.ipa" ]; then
@@ -254,7 +266,12 @@ jobs:
           PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
         run: |
           set -uo pipefail
+          PASSED="$(grep -cE "^Test Case .* passed \(" "$ART/tests.log" 2>/dev/null || echo 0)"
           if [ "${TESTS_OUTCOME:-}" != "success" ]; then echo "the tests did not pass"; exit 1; fi
+          if [ "${PASSED:-0}" -lt "${EXPECTED_TESTS:-95}" ]; then
+            echo "only $PASSED tests ran, $EXPECTED_TESTS expected"
+            exit 1
+          fi
           if [ "${PACKAGE_OUTCOME:-}" != "success" ]; then echo "the ipa was not packaged"; exit 1; fi
           if [ "${PUBLISH_OUTCOME:-}" != "success" ]; then echo "the result was not published"; exit 1; fi
           echo "tests passed and the ipa is published"

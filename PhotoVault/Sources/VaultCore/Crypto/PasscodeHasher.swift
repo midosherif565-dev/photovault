@@ -25,9 +25,11 @@ public struct PasscodeHasher {
         case invalidIterations
     }
 
-    /// Cost for a real passcode: slow enough that guessing a six digit code off
-    /// a stolen phone is expensive, fast enough that unlocking stays instant.
-    public static let defaultIterations = 120_000
+    /// Cost for a real passcode. A short numeric code only has ten thousand
+    /// candidates per digit, so the hash has to be the expensive part: one
+    /// million rounds puts a full sweep of the keyspace out of reach of a phone
+    /// and keeps a single unlock to about a second.
+    public static let defaultIterations = 1_000_000
     public static let saltLength = 32
     public static let hashLength = 32
 
@@ -42,7 +44,14 @@ public struct PasscodeHasher {
     }
 
     public static func verify(passcode: String, record: Record) -> Bool {
-        guard !passcode.isEmpty, record.iterations > 0, !record.salt.isEmpty, !record.hash.isEmpty else {
+        // A record whose hash is shorter than a full digest cannot have come
+        // from this hasher. Deriving to the stored length instead would compare
+        // a one byte guess against a one byte hash, which a wrong code passes
+        // one time in 256.
+        guard !passcode.isEmpty,
+              record.iterations > 0,
+              !record.salt.isEmpty,
+              record.hash.count >= PasscodeHasher.hashLength else {
             return false
         }
         let candidate = derive(passcode: passcode,

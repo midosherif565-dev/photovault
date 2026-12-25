@@ -106,15 +106,26 @@ struct AssetViewerView: View {
                     chromeButton(symbol: current.isFavorite ? "heart.fill" : "heart",
                                  tint: current.isFavorite ? Theme.accentBright : Theme.onViewer)
                 }
+                .accessibilityLabel(current.isFavorite ? "شيل من المفضلة" : "ضيف للمفضلة")
                 Button {
                     model.exportToLibrary(current.id)
                 } label: {
                     chromeButton(symbol: "arrow.down.to.line")
                 }
+                .accessibilityLabel("احفظ في Photos")
                 Button {
-                    deleteCurrent()
+                    confirmDelete = true
                 } label: {
                     chromeButton(symbol: "trash")
+                }
+                .accessibilityLabel("احذف")
+                .confirmationDialog("تحذف العنصر ده؟",
+                                    isPresented: $confirmDelete,
+                                    titleVisibility: .visible) {
+                    Button("احذف", role: .destructive) { deleteCurrent() }
+                    Button("إلغاء", role: .cancel) {}
+                } message: {
+                    Text("هيروح لـ«المحذوفة» ويفضل قابل للرجوع ٣٠ يوم.")
                 }
             }
             .padding(.horizontal, Theme.Space.l)
@@ -333,6 +344,7 @@ struct VideoPage: View {
     let item: VaultItem
 
     @State private var url: URL?
+    @State private var confirmDelete = false
 
     var body: some View {
         Group {

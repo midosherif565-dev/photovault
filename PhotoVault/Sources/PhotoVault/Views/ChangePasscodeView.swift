@@ -112,6 +112,7 @@ struct ChangePasscodeView: View {
             guard entry == fresh else {
                 reset(to: .fresh)
                 message = T.newMismatch
+                AccessibilityNotification.Announcement(T.newMismatch).post()
                 Theme.Haptics.failure()
                 withAnimation(.linear(duration: 0.42)) { attempts += 1 }
                 return
@@ -126,6 +127,7 @@ struct ChangePasscodeView: View {
                 } catch {
                     reset(to: .current)
                     message = T.wrongCurrent
+                    AccessibilityNotification.Announcement(T.wrongCurrent).post()
                     Theme.Haptics.failure()
                     withAnimation(.linear(duration: 0.42)) { attempts += 1 }
                 }

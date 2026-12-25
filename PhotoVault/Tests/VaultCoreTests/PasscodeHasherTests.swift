@@ -63,4 +63,19 @@ final class PasscodeHasherTests: XCTestCase {
         XCTAssertFalse(PasscodeHasher.constantTimeEquals(Data([1, 2, 3]), Data([1, 2, 4])))
         XCTAssertFalse(PasscodeHasher.constantTimeEquals(Data([1, 2, 3]), Data([1, 2])))
     }
+
+    func testTheDefaultCostIsOneMillionRounds() {
+        XCTAssertEqual(PasscodeHasher.defaultIterations, 1_000_000)
+    }
+
+    /// A record whose hash is one byte long used to be compared against a one
+    /// byte derivation, so a wrong code passed one time in 256.
+    func testAShortStoredHashNeverVerifiesAWrongCode() {
+        for byte in 0...255 {
+            let record = PasscodeHasher.Record(salt: PasscodeHasher.randomSalt(),
+                                               iterations: 1,
+                                               hash: Data([UInt8(byte)]))
+            XCTAssertFalse(PasscodeHasher.verify(passcode: "00000000", record: record))
+        }
+    }
 }

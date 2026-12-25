@@ -11,6 +11,7 @@ struct LockView: View {
     @State private var lockoutUntil: Date?
     @State private var now = Date()
     @State private var breathing = false
+    @State private var showForgot = false
 
     private static let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -35,6 +36,7 @@ struct LockView: View {
                             onDelete: deleteLast)
                 messageLine
                 biometricsButton
+                forgotButton
                 Spacer(minLength: Theme.Space.s)
             }
             .padding(.horizontal, Theme.Space.xl)
@@ -113,9 +115,30 @@ struct LockView: View {
         .animation(Theme.Motion.soft, value: message)
     }
 
+    /// There is no recovery path and the screen used to say nothing about it.
+    private var forgotButton: some View {
+        Button {
+            showForgot = true
+        } label: {
+            Text("نسيت الباسكود؟")
+                .font(Theme.Text.footnote)
+                .foregroundStyle(Theme.inkSecondary)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+        .alert("الباسكود مش قابل للاسترجاع", isPresented: $showForgot) {
+            Button("تمام", role: .cancel) {}
+            Button("امسح الخزنة وابدأ", role: .destructive) {
+                Task { try? await model.abandonVault() }
+            }
+        } message: {
+            Text("مفيش طريقة نرجّع الباسكود أو نفتح الصور من غيره. لو نسيته، تبدأ من جديد: الملفات المشفرة هتتنقل لمجلد ومش هتتمسح.")
+        }
+    }
+
     @ViewBuilder
     private var biometricsButton: some View {
-        if model.biometricsEnabled && !lockedOut {
+        if model.biometricsEnabled {
             Button {
                 Theme.Haptics.tap()
                 Task { await model.unlockWithBiometrics() }
@@ -164,12 +187,15 @@ struct LockView: View {
                 message = nil
                 Theme.Haptics.success()
             case .wrongPasscode(let remaining):
-                message = "\(T.wrongPasscode). \(T.triesLeft(remaining))"
+                let text = "\(T.wrongPasscode). \(T.triesLeft(remaining))"
+                message = text
+                AccessibilityNotification.Announcement(text).post()
                 reject()
             case .lockedOut(let until):
                 lockoutUntil = until
                 now = Date()
                 message = nil
+                AccessibilityNotification.Announcement("الكيباد اتقفل. جرّب تاني بعد شوية، أو استخدم Face ID.").post()
                 reject()
             case .notConfigured:
                 message = T.notConfigured

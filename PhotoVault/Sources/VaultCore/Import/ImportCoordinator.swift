@@ -73,7 +73,19 @@ public final class ImportCoordinator {
         // fills with copies and every byte is encrypted again.
         if let identifier = request.libraryIdentifier, !identifier.isEmpty,
            let existing = store.existingItem(sourceIdentifier: identifier) {
-            return ImportOutcome(item: existing, deletion: .notRequested, isDuplicate: true)
+            // The photo is already in the vault, so the original in Photos is
+            // exactly as safe as it is after a fresh import: with the setting
+            // on, it is deleted here too. Leaving it behind told the person the
+            // import was skipped while the original stayed in the library.
+            guard settings.deleteOriginalsAfterImport, !request.isLivePhoto else {
+                return ImportOutcome(item: existing, deletion: .notRequested, isDuplicate: true)
+            }
+            do {
+                try await library.deleteAssets(withIdentifiers: [identifier])
+                return ImportOutcome(item: existing, deletion: .deleted, isDuplicate: true)
+            } catch {
+                return ImportOutcome(item: existing, deletion: .failed, isDuplicate: true)
+            }
         }
 
         var capturedAt = request.capturedAt ?? Date()
@@ -121,6 +133,16 @@ public final class ImportCoordinator {
             return ImportOutcome(item: item, deletion: .skippedLivePhoto)
         }
 
+        // Nothing in Photos is deleted until the copy in the vault has been
+        // read back and every chunk authenticated. An import that wrote a
+        // truncated file used to look exactly like a good one, and by the time
+        // anyone noticed, the original was already gone.
+        do {
+            try store.verifyItem(id: item.id)
+        } catch {
+            return ImportOutcome(item: item, deletion: .failed)
+        }
+
         do {
             try await library.deleteAssets(withIdentifiers: [identifier])
             return ImportOutcome(item: item, deletion: .deleted)
@@ -135,8 +157,13 @@ public final class ImportCoordinator {
         guard let item = store.item(withID: id) else {
             throw VaultStore.StoreError.itemNotFound
         }
-        let temporaryURL = try store.temporaryExport(id: id,
-                                                     fileExtension: item.kind == .video ? "mov" : "jpg")
+        // The extension has to match the file. A HEIC or a PNG sent to Photos
+        // as .jpg is a resource whose name contradicts its own type.
+        let originalExtension = (item.originalFilename as NSString).pathExtension.lowercased()
+        let fileExtension = originalExtension.isEmpty
+            ? (item.kind == .video ? "mov" : "jpg")
+            : originalExtension
+        let temporaryURL = try store.temporaryExport(id: id, fileExtension: fileExtension)
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
         try await library.saveMedia(at: temporaryURL, kind: item.kind)
     }

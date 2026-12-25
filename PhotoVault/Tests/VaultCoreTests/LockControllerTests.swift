@@ -6,20 +6,20 @@ final class LockControllerTests: XCTestCase {
     private func makeLock(clock: TestClock = TestClock(),
                           store: PasscodeRecordStore = InMemoryPasscodeRecordStore(),
                           attempts: LockAttemptStore = InMemoryAttemptStore()) -> LockController {
-        LockController(store: store, attempts: attempts, now: clock.provider, iterations: 200)
+        LockController(store: store, attempts: attempts, now: clock.provider, uptime: { clock.now.timeIntervalSince1970 }, iterations: 200)
     }
 
     func testStartsAskingForAPasscodeWhenNoneIsSet() {
         let lock = makeLock()
         XCTAssertEqual(lock.state, .needsPasscode)
         XCTAssertFalse(lock.hasPasscode)
-        XCTAssertEqual(lock.unlock(passcode: "123456"), .notConfigured)
+        XCTAssertEqual(lock.unlock(passcode: "12345678"), .notConfigured)
     }
 
     func testSettingAPasscodeUnlocksAndSurvivesARestart() throws {
         let store = InMemoryPasscodeRecordStore()
         let lock = makeLock(store: store)
-        try lock.setPasscode("246810")
+        try lock.setPasscode("24681024")
         XCTAssertEqual(lock.state, .unlocked)
         XCTAssertTrue(lock.hasPasscode)
 
@@ -38,36 +38,36 @@ final class LockControllerTests: XCTestCase {
 
     func testTheRightPasscodeUnlocksAndTheWrongOneDoesNot() throws {
         let lock = makeLock()
-        try lock.setPasscode("135790")
+        try lock.setPasscode("13579013")
         lock.lock()
         XCTAssertEqual(lock.state, .locked)
 
-        XCTAssertEqual(lock.unlock(passcode: "000000"), .wrongPasscode(remainingAttempts: 4))
+        XCTAssertEqual(lock.unlock(passcode: "00000000"), .wrongPasscode(remainingAttempts: 4))
         XCTAssertEqual(lock.state, .locked)
 
-        XCTAssertEqual(lock.unlock(passcode: "135790"), .success)
+        XCTAssertEqual(lock.unlock(passcode: "13579013"), .success)
         XCTAssertEqual(lock.state, .unlocked)
     }
 
     func testFiveWrongTriesLockTheKeypadUntilTheWaitIsOver() throws {
         let clock = TestClock()
         let lock = makeLock(clock: clock)
-        try lock.setPasscode("112233")
+        try lock.setPasscode("11223311")
         lock.lock()
 
         for attempt in 1...4 {
-            XCTAssertEqual(lock.unlock(passcode: "999999"),
+            XCTAssertEqual(lock.unlock(passcode: "99999999"),
                            .wrongPasscode(remainingAttempts: 5 - attempt))
         }
         let until = clock.now.addingTimeInterval(60)
-        XCTAssertEqual(lock.unlock(passcode: "999999"), .lockedOut(until: until))
+        XCTAssertEqual(lock.unlock(passcode: "99999999"), .lockedOut(until: until))
         XCTAssertEqual(lock.state, .locked)
 
-        XCTAssertEqual(lock.unlock(passcode: "112233"), .lockedOut(until: until),
+        XCTAssertEqual(lock.unlock(passcode: "11223311"), .lockedOut(until: until),
                        "the right passcode must not work during the lockout")
 
         clock.advance(61)
-        XCTAssertEqual(lock.unlock(passcode: "112233"), .success)
+        XCTAssertEqual(lock.unlock(passcode: "11223311"), .success)
     }
 
     /// The old lock was a pair of plain properties, so closing the app handed
@@ -77,11 +77,11 @@ final class LockControllerTests: XCTestCase {
         let store = InMemoryPasscodeRecordStore()
         let attempts = InMemoryAttemptStore()
         let lock = makeLock(clock: clock, store: store, attempts: attempts)
-        try lock.setPasscode("778899")
+        try lock.setPasscode("77889977")
         lock.lock()
 
         for _ in 1...5 {
-            _ = lock.unlock(passcode: "000000")
+            _ = lock.unlock(passcode: "00000000")
         }
         let until = clock.now.addingTimeInterval(60)
         XCTAssertEqual(lock.lockoutUntil, until)
@@ -89,39 +89,39 @@ final class LockControllerTests: XCTestCase {
         let afterRestart = makeLock(clock: clock, store: store, attempts: attempts)
         XCTAssertEqual(afterRestart.lockoutUntil, until,
                        "restarting must not clear the lockout")
-        XCTAssertEqual(afterRestart.unlock(passcode: "778899"), .lockedOut(until: until))
+        XCTAssertEqual(afterRestart.unlock(passcode: "77889977"), .lockedOut(until: until))
     }
 
     func testTheWaitGrowsWithEveryLockout() throws {
         let clock = TestClock()
         let lock = makeLock(clock: clock)
-        try lock.setPasscode("101112")
+        try lock.setPasscode("10111210")
         lock.lock()
 
-        for _ in 1...5 { _ = lock.unlock(passcode: "000000") }
+        for _ in 1...5 { _ = lock.unlock(passcode: "00000000") }
         XCTAssertEqual(lock.lockoutUntil, clock.now.addingTimeInterval(60))
 
         clock.advance(61)
-        for _ in 1...5 { _ = lock.unlock(passcode: "000000") }
+        for _ in 1...5 { _ = lock.unlock(passcode: "00000000") }
         XCTAssertEqual(lock.lockoutUntil, clock.now.addingTimeInterval(300),
                        "the second lockout should be five minutes, not another minute")
     }
 
     func testAGoodPasscodeResetsTheFailedCount() throws {
         let lock = makeLock()
-        try lock.setPasscode("445566")
+        try lock.setPasscode("44556644")
         lock.lock()
-        XCTAssertEqual(lock.unlock(passcode: "000001"), .wrongPasscode(remainingAttempts: 4))
-        XCTAssertEqual(lock.unlock(passcode: "445566"), .success)
+        XCTAssertEqual(lock.unlock(passcode: "00000100"), .wrongPasscode(remainingAttempts: 4))
+        XCTAssertEqual(lock.unlock(passcode: "44556644"), .success)
         lock.lock()
-        XCTAssertEqual(lock.unlock(passcode: "000001"), .wrongPasscode(remainingAttempts: 4),
+        XCTAssertEqual(lock.unlock(passcode: "00000100"), .wrongPasscode(remainingAttempts: 4),
                        "the counter should have started over")
     }
 
     func testTheAppLocksItselfWhenItWasAwayTooLong() throws {
         let clock = TestClock()
         let lock = makeLock(clock: clock)
-        try lock.setPasscode("778899")
+        try lock.setPasscode("77889977")
         XCTAssertEqual(lock.state, .unlocked)
 
         lock.noteDidEnterBackground(at: clock.now)
@@ -133,7 +133,7 @@ final class LockControllerTests: XCTestCase {
     func testTheAppStaysOpenAfterAShortTrip() throws {
         let clock = TestClock()
         let lock = makeLock(clock: clock)
-        try lock.setPasscode("778899")
+        try lock.setPasscode("77889977")
 
         lock.noteDidEnterBackground(at: clock.now)
         clock.advance(5)
@@ -144,7 +144,7 @@ final class LockControllerTests: XCTestCase {
     func testLockImmediatelySettingClosesTheVaultEveryTime() throws {
         let clock = TestClock()
         let lock = makeLock(clock: clock)
-        try lock.setPasscode("101010")
+        try lock.setPasscode("10101010")
         lock.noteDidEnterBackground(at: clock.now)
         XCTAssertTrue(lock.noteWillEnterForeground(autoLockAfter: 0))
         XCTAssertEqual(lock.state, .locked)
@@ -152,27 +152,27 @@ final class LockControllerTests: XCTestCase {
 
     func testChangingThePasscodeNeedsTheCurrentOne() throws {
         let lock = makeLock()
-        try lock.setPasscode("654321")
-        XCTAssertThrowsError(try lock.changePasscode(current: "000000", new: "111222"))
+        try lock.setPasscode("65432165")
+        XCTAssertThrowsError(try lock.changePasscode(current: "00000000", new: "11122211"))
         lock.lock()
-        XCTAssertEqual(lock.unlock(passcode: "654321"), .success)
+        XCTAssertEqual(lock.unlock(passcode: "65432165"), .success)
 
-        try lock.changePasscode(current: "654321", new: "111222")
+        try lock.changePasscode(current: "65432165", new: "11122211")
         lock.lock()
-        XCTAssertEqual(lock.unlock(passcode: "654321"), .wrongPasscode(remainingAttempts: 4))
-        XCTAssertEqual(lock.unlock(passcode: "111222"), .success)
+        XCTAssertEqual(lock.unlock(passcode: "65432165"), .wrongPasscode(remainingAttempts: 4))
+        XCTAssertEqual(lock.unlock(passcode: "11122211"), .success)
     }
 
     func testRemovingThePasscodeNeedsTheCurrentOneAndClearsTheAttempts() throws {
         let clock = TestClock()
         let lock = makeLock(clock: clock)
-        try lock.setPasscode("222333")
+        try lock.setPasscode("22233322")
         lock.lock()
-        _ = lock.unlock(passcode: "000000")
-        XCTAssertThrowsError(try lock.removePasscode(current: "444555"))
+        _ = lock.unlock(passcode: "00000000")
+        XCTAssertThrowsError(try lock.removePasscode(current: "44455544"))
         XCTAssertTrue(lock.hasPasscode)
 
-        try lock.removePasscode(current: "222333")
+        try lock.removePasscode(current: "22233322")
         XCTAssertFalse(lock.hasPasscode)
         XCTAssertEqual(lock.state, .needsPasscode)
         XCTAssertEqual(lock.failedAttempts, 0)
@@ -184,7 +184,7 @@ final class LockControllerTests: XCTestCase {
         lock.setBiometricsEnabled(true)
         XCTAssertFalse(lock.biometricsEnabled, "no passcode yet, so nothing to unlock")
 
-        try lock.setPasscode("303030")
+        try lock.setPasscode("30303030")
         lock.setBiometricsEnabled(true)
         XCTAssertTrue(lock.biometricsEnabled)
 
@@ -201,10 +201,10 @@ final class LockControllerTests: XCTestCase {
     func testASuccessfulFaceIdClearsTheWaitAsWell() throws {
         let clock = TestClock()
         let lock = makeLock(clock: clock)
-        try lock.setPasscode("303030")
+        try lock.setPasscode("30303030")
         lock.setBiometricsEnabled(true)
         lock.lock()
-        for _ in 1...5 { _ = lock.unlock(passcode: "000000") }
+        for _ in 1...5 { _ = lock.unlock(passcode: "00000000") }
         XCTAssertNotNil(lock.lockoutUntil)
 
         lock.unlockAfterBiometricSuccess()
@@ -216,11 +216,11 @@ final class LockControllerTests: XCTestCase {
     /// install: that would invite anyone to set a new passcode.
     func testAnUnreadablePasscodeRecordKeepsTheVaultShut() {
         let broken = BrokenPasscodeStore()
-        let lock = LockController(store: broken, attempts: InMemoryAttemptStore(), iterations: 200)
+        let lock = LockController(store: broken, attempts: InMemoryAttemptStore(), uptime: { 1_000 }, iterations: 200)
         XCTAssertEqual(lock.state, .locked)
         XCTAssertTrue(lock.hasPasscode)
         XCTAssertTrue(lock.isUnavailable)
-        XCTAssertEqual(lock.unlock(passcode: "123456"), .unavailable)
+        XCTAssertEqual(lock.unlock(passcode: "12345678"), .unavailable)
     }
 }
 

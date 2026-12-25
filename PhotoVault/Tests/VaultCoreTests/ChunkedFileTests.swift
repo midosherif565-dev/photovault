@@ -71,11 +71,34 @@ final class ChunkedFileTests: XCTestCase {
     func testIdenticalChunksEncryptToDifferentBytes() throws {
         let id = UUID()
         let chunk = Data(repeating: 0x41, count: 4096)
-        let url = try write(chunk + chunk, id: id)
+        let url = try write(chunk + chunk, id: id, chunkSize: 4096)
         let onDisk = try Data(contentsOf: url)
-        let headerLength = onDisk.count - (2 * (4096 + VaultFileFormat.tagLength))
-        let firstChunk = onDisk.subdata(in: headerLength..<(headerLength + 4096 + VaultFileFormat.tagLength))
-        let secondChunk = onDisk.subdata(in: (headerLength + 4096 + VaultFileFormat.tagLength)..<onDisk.count)
+
+        // Walked exactly as the format is documented: version, nonce prefix,
+        // the two byte wrapped key length, the wrapped key, then each chunk as
+        // a four byte length followed by ciphertext and tag. The old version of
+        // this test ignored the length fields, so it compared two windows that
+        // were both shifted off the real chunk boundaries.
+        var offset = 1 + VaultFileFormat.noncePrefixLength
+        XCTAssertEqual(onDisk[0], VaultFileFormat.chunkedVersion)
+        let wrappedLength = Int(onDisk[offset]) << 8 | Int(onDisk[offset + 1])
+        offset += 2
+        XCTAssertGreaterThan(wrappedLength, 0)
+        offset += wrappedLength
+
+        func readChunk(_ cursor: inout Int) -> Data {
+            let length = Int(onDisk[cursor]) << 24 | Int(onDisk[cursor + 1]) << 16
+                | Int(onDisk[cursor + 2]) << 8 | Int(onDisk[cursor + 3])
+            cursor += 4
+            let body = onDisk.subdata(in: cursor..<(cursor + length))
+            cursor += length
+            return body
+        }
+
+        let firstChunk = readChunk(&offset)
+        let secondChunk = readChunk(&offset)
+        XCTAssertEqual(offset, onDisk.count, "the layout has to account for every byte in the file")
+        XCTAssertEqual(firstChunk.count, 4096 + VaultFileFormat.tagLength)
         XCTAssertNotEqual(firstChunk, secondChunk)
     }
 
@@ -95,17 +118,28 @@ final class ChunkedFileTests: XCTestCase {
         }
     }
 
-    func testTamperingWithAChunkStopsTheRead() throws {
+    func testTamperingWithAChunkLengthInTheMiddleIsACorruptChunk() throws {
         let id = UUID()
-        let payload = Fixture.sampleBytes(2 * 1024 * 1024)
+        // Three chunks, so the field being damaged belongs to the middle one
+        // and the read has to fail on the layout, not on a bad tag at the end.
+        let payload = Fixture.sampleBytes(3 * 1024 * 1024)
         let url = try write(payload, id: id)
 
         var onDisk = try Data(contentsOf: url)
-        let last = onDisk.index(before: onDisk.endIndex)
-        onDisk[last] = onDisk[last] ^ 0xFF
+        var offset = 1 + VaultFileFormat.noncePrefixLength
+        let wrappedLength = Int(onDisk[offset]) << 8 | Int(onDisk[offset + 1])
+        offset += 2 + wrappedLength
+        let firstLength = Int(onDisk[offset]) << 24 | Int(onDisk[offset + 1]) << 16
+            | Int(onDisk[offset + 2]) << 8 | Int(onDisk[offset + 3])
+        let secondLengthOffset = offset + 4 + firstLength
+        // A length far past the end of the file.
+        onDisk[secondLengthOffset] = 0x7F
+        onDisk[secondLengthOffset + 1] = 0xFF
         try onDisk.write(to: url)
 
-        XCTAssertThrowsError(try readAll(url, id: id))
+        assertThrows(try readAll(url, id: id)) { error in
+            XCTAssertEqual(error as? VaultFileError, .corruptChunk)
+        }
     }
 
     func testAnEmptyPayloadWritesNoChunks() throws {
