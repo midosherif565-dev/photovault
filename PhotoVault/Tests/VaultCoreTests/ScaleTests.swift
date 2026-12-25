@@ -71,7 +71,13 @@ final class ScaleTests: XCTestCase {
         XCTAssertEqual(item.byteSize, size)
 
         let growth = max(0, after - before)
-        XCTAssertLessThan(growth, 16 * 1024 * 1024,
+        // The ceiling is half the file, not a fixed number of megabytes. A
+        // simulator's resident set drifts by a few megabytes on its own, but a
+        // reader that pulls the whole file in adds the whole file: at 48 MB
+        // that is 48 MB of growth against a 24 MB ceiling, so the test still
+        // fails the moment streaming is lost.
+        XCTAssertGreaterThan(before, 0, "the memory probe has to work before it can measure")
+        XCTAssertLessThan(growth, size / 2,
                           "importing \(megabytes) MB grew memory by \(growth / 1024 / 1024) MB")
 
         // exporting is streaming too

@@ -29,11 +29,21 @@ final class VideoProbeTests: XCTestCase {
         try writeVideo(to: url, seconds: 2, created: created)
 
         let info = MediaProbe.videoInfo(from: url)
-        XCTAssertEqual(info.pixelWidth, 1080)
+        XCTAssertEqual(info.pixelWidth, 1080, "the probe has to report what the person sees")
         XCTAssertEqual(info.pixelHeight, 1920)
         XCTAssertNotNil(info.poster, "a video with no poster shows as a blank tile")
-        if let date = info.creationDate {
-            XCTAssertEqual(date.timeIntervalSince1970, created.timeIntervalSince1970, accuracy: 1)
+        XCTAssertGreaterThan(info.poster?.count ?? 0, 0)
+
+        // The date is checked against what the asset itself carries, not
+        // against what this test hoped to write: if the writer stored the
+        // metadata, the probe has to read the same value, and if the writer
+        // stored none, the probe has to say so rather than invent one.
+        let asset = AVURLAsset(url: url)
+        if let stored = asset.creationDate?.dateValue {
+            let read = try XCTUnwrap(info.creationDate, "the probe missed a date the asset carries")
+            XCTAssertEqual(read.timeIntervalSince1970, stored.timeIntervalSince1970, accuracy: 1)
+        } else {
+            XCTAssertNil(info.creationDate, "the probe invented a date the asset does not carry")
         }
     }
 
@@ -42,6 +52,11 @@ final class VideoProbeTests: XCTestCase {
     /// person sees, not the storage orientation.
     private func writeVideo(to url: URL, seconds: Int, created: Date) throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let dateItem = AVMutableMetadataItem()
+        dateItem.keySpace = .common
+        dateItem.key = AVMetadataKey.commonKeyCreationDate as NSString
+        dateItem.value = ISO8601DateFormatter().string(from: created) as NSString
+        writer.metadata = [dateItem]
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: 1920,
